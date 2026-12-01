@@ -135,7 +135,9 @@ export const PublicMapPage = () => {
               search
             </span>
             <input
+              id="public-map-search"
               type="text"
+              aria-label={t('publicMap.searchPlaceholder')}
               placeholder={t('publicMap.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -145,8 +147,9 @@ export const PublicMapPage = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            <label className="text-tertiary text-[11px] font-semibold uppercase">{t('officerDashboard.category')}:</label>
+            <label htmlFor="public-map-category" className="text-tertiary text-[11px] font-semibold uppercase">{t('officerDashboard.category')}:</label>
             <select
+              id="public-map-category"
               value={activeCategory}
               onChange={(e) => setActiveCategory(e.target.value)}
               className="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface font-semibold"
@@ -161,8 +164,9 @@ export const PublicMapPage = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            <label className="text-tertiary text-[11px] font-semibold uppercase">{t('officerDashboard.status')}:</label>
+            <label htmlFor="public-map-status" className="text-tertiary text-[11px] font-semibold uppercase">{t('officerDashboard.status')}:</label>
             <select
+              id="public-map-status"
               value={activeStatus}
               onChange={(e) => setActiveStatus(e.target.value)}
               className="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface font-semibold"
@@ -241,7 +245,7 @@ export const PublicMapPage = () => {
                   </div>
                   <PriorityBadge priority={c.priority} />
                 </div>
-                <h4 className="font-title text-xs font-bold text-on-surface line-clamp-1">{c.category}</h4>
+                <h2 className="font-title text-xs font-bold text-on-surface line-clamp-1">{c.category}</h2>
                 <p className="text-[11px] text-on-surface-variant flex items-center gap-1">
                   <span className="material-symbols-outlined text-[13px] text-tertiary">
                     {c.locationSuppressed ? 'location_disabled' : 'location_on'}
@@ -277,7 +281,7 @@ export const PublicMapPage = () => {
             <div>
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary text-[24px]">verified</span>
-                <h3 className="font-title text-lg font-bold text-on-surface">Municipal Ward Closure Trust Transparency</h3>
+                <h2 className="font-title text-lg font-bold text-on-surface">Municipal Ward Closure Trust Transparency</h2>
               </div>
               <p className="text-xs text-on-surface-variant mt-1 max-w-2xl">
                 Public accountability index quantifying citizen repair confirmations across municipal wards.
@@ -306,10 +310,10 @@ export const PublicMapPage = () => {
 
           {/* Ward Cards Grid */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-tertiary mb-3 flex items-center gap-1.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-tertiary mb-3 flex items-center gap-1.5">
               <span className="material-symbols-outlined text-[16px]">location_city</span>
               <span>Per-Ward Closure Verification Quality (No Individual Data)</span>
-            </h4>
+            </h3>
 
             {(!trustData.byWard || trustData.byWard.length === 0) ? (
               <div className="p-8 text-center text-xs text-tertiary bg-surface-container-low rounded-xl">

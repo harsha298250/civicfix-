@@ -7,7 +7,7 @@ server:
       cookie:
         name: CIVICFIX_SESSION
         secure: true
-        same-site: lax
+        same-site: ${SESSION_COOKIE_SAME_SITE:none}
         http-only: true
 
 spring:
@@ -55,6 +55,29 @@ civicfix:
     endpoint: ${AWS_ENDPOINT_URL_S3:}
     access-key: ${AWS_ACCESS_KEY_ID:}
     secret-key: ${AWS_SECRET_ACCESS_KEY:}
+  encryption:
+    active-key-id: ${CIVICFIX_ENCRYPTION_ACTIVE_KEY_ID:${CIVICFIX_OUTBOX_ENCRYPTION_ACTIVE_KEY_ID:${CIVICFIX_ACTIVE_KEY_ID:k1}}}
+    keys:
+      k1: ${CIVICFIX_ENCRYPTION_KEY_K1:${CIVICFIX_OUTBOX_AES_KEY:}}
+      k2: ${CIVICFIX_ENCRYPTION_KEY_K2:}
+    key-k1: ${CIVICFIX_ENCRYPTION_KEY_K1:${CIVICFIX_OUTBOX_AES_KEY:}}
+    key-k2: ${CIVICFIX_ENCRYPTION_KEY_K2:}
+    allow-legacy-decrypt: false
+  outbox:
+    scheduler:
+      enabled: ${CIVICFIX_OUTBOX_SCHEDULER_ENABLED:false}
+      interval-ms: ${CIVICFIX_OUTBOX_SCHEDULER_INTERVAL_MS:5000}
+    lease-duration-seconds: ${CIVICFIX_OUTBOX_LEASE_DURATION_SECONDS:300}
+    heartbeat-interval-seconds: ${CIVICFIX_OUTBOX_HEARTBEAT_INTERVAL_SECONDS:60}
+    batch-size: ${CIVICFIX_OUTBOX_BATCH_SIZE:25}
+    encryption:
+      active-key-id: ${CIVICFIX_ENCRYPTION_ACTIVE_KEY_ID:${CIVICFIX_OUTBOX_ENCRYPTION_ACTIVE_KEY_ID:${CIVICFIX_ACTIVE_KEY_ID:k1}}}
+      keys:
+        k1: ${CIVICFIX_ENCRYPTION_KEY_K1:${CIVICFIX_OUTBOX_AES_KEY:}}
+        k2: ${CIVICFIX_ENCRYPTION_KEY_K2:}
+      key-k1: ${CIVICFIX_ENCRYPTION_KEY_K1:${CIVICFIX_OUTBOX_AES_KEY:}}
+      key-k2: ${CIVICFIX_ENCRYPTION_KEY_K2:}
+      allow-legacy-decrypt: false
 
 resend:
   api-key: ${RESEND_API_KEY:}

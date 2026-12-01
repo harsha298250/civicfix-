@@ -207,7 +207,9 @@ export const OfficerLayout = () => {
                 search
               </span>
               <input
+                id="officer-global-search"
                 type="text"
+                aria-label={t('officer.searchPlaceholder')}
                 placeholder={t('officer.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}

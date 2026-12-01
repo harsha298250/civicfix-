@@ -458,8 +458,9 @@ export const SupervisorEscalationsPage = () => {
       {/* Filter Controls Bar */}
       <div className="bg-surface-container-low p-4 rounded-2xl border border-outline/10 flex flex-wrap items-center gap-4">
         <div className="flex items-center gap-2 min-w-[200px]">
-          <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{t('supervisor.wardFilter')}</span>
+          <label htmlFor="supervisor-ward-filter" className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{t('supervisor.wardFilter')}</label>
           <select
+            id="supervisor-ward-filter"
             value={selectedWard}
             onChange={(e) => {
               setSelectedWard(e.target.value);
@@ -474,8 +475,9 @@ export const SupervisorEscalationsPage = () => {
         </div>
 
         <div className="flex items-center gap-2 min-w-[220px]">
-          <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{t('supervisor.categoryFilter')}</span>
+          <label htmlFor="supervisor-category-filter" className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{t('supervisor.categoryFilter')}</label>
           <select
+            id="supervisor-category-filter"
             value={selectedCategory}
             onChange={(e) => {
               setSelectedCategory(e.target.value);

@@ -227,7 +227,7 @@ export const CitizenDashboard = () => {
                   onClick={() => setActiveFilter(tab.id)}
                   className={`px-3 py-1 rounded-lg font-semibold transition-all whitespace-nowrap ${
                     activeFilter === tab.id
-                      ? 'bg-surface-container-lowest text-primary-container shadow-sm'
+                      ? 'bg-surface-container-lowest text-primary shadow-sm'
                       : 'text-tertiary hover:text-on-surface'
                   }`}
                 >
@@ -243,7 +243,9 @@ export const CitizenDashboard = () => {
               search
             </span>
             <input
+              id="citizen-dashboard-search"
               type="text"
+              aria-label={t('citizenDashboard.searchPlaceholder')}
               placeholder={t('citizenDashboard.searchPlaceholder')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}

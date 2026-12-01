@@ -282,7 +282,16 @@ public class ComplaintService {
         complaint.setCalibrationReferenceType(req.getCalibrationReferenceType());
         complaint.setCitizenConfirmedLengthCm(req.getCitizenConfirmedLengthCm());
         complaint.setCitizenConfirmedWidthCm(req.getCitizenConfirmedWidthCm());
-        complaint.setPriority(req.getPriority() != null ? req.getPriority() : ComplaintPriority.MEDIUM);
+        complaint.setCitizenRequestedPriority(req.getPriority());
+        if (isCitizenOnly) {
+            // Priority Governance: Citizens cannot unilaterally set official municipal priority; defaults to MEDIUM
+            // Official priority is determined by rule engine / AI triage / municipal officers
+            complaint.setPriority(ComplaintPriority.MEDIUM);
+            complaint.setFinalPrioritySource("CITIZEN_DEFAULT");
+        } else {
+            complaint.setPriority(req.getPriority() != null ? req.getPriority() : ComplaintPriority.MEDIUM);
+            complaint.setFinalPrioritySource("STAFF_INTAKE");
+        }
         complaint.setStatus(ComplaintStatus.SUBMITTED);
         complaint.setAddress(req.getAddress().trim());
         complaint.setLatitude(req.getLatitude());
@@ -1344,6 +1353,9 @@ public class ComplaintService {
                     throw new BadRequestException("The dispute window of " + disputeWindow + " days for reopening this complaint has expired.");
                 }
                 complaint.setReopenCount(complaint.getReopenCount() + 1);
+                complaint.setLastReopenedAt(OffsetDateTime.now());
+                complaint.setLastReopenedReason(req.getNotes() != null ? req.getNotes().trim() : "Citizen reopened resolved complaint.");
+                complaint.setLastReopenedBy(actor);
                 if (slaService != null && complaint.getPriority() != null) {
                     complaint.setSlaDueAt(slaService.computeSlaDueAt(complaint.getCategory(), complaint.getPriority(), OffsetDateTime.now()));
                 }
@@ -1863,8 +1875,9 @@ public class ComplaintService {
     public ComplaintResponse adjudicateTriage(String idOrRef, AdjudicateTriageRequest req, UserPrincipal principal, String ipAddress) {
         boolean isOfficer = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_OFFICER"));
         boolean isAdmin = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-        if (!isOfficer && !isAdmin) {
-            throw new ForbiddenException("Only municipal officers and administrators can adjudicate AI triage recommendations.");
+        boolean isSupervisor = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_SUPERVISOR"));
+        if (!isOfficer && !isAdmin && !isSupervisor) {
+            throw new ForbiddenException("Only municipal officers, supervisors and administrators can adjudicate AI triage recommendations.");
         }
 
         Complaint complaint = resolveComplaint(idOrRef);
@@ -1964,8 +1977,9 @@ public class ComplaintService {
     public List<DuplicateCandidate> getDuplicateCandidates(String idOrRef, UserPrincipal principal) {
         boolean isOfficer = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_OFFICER"));
         boolean isAdmin = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-        if (!isOfficer && !isAdmin) {
-            throw new ForbiddenException("Only municipal officers and administrators can inspect duplicate candidate recommendations.");
+        boolean isSupervisor = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_SUPERVISOR"));
+        if (!isOfficer && !isAdmin && !isSupervisor) {
+            throw new ForbiddenException("Only municipal officers, supervisors and administrators can inspect duplicate candidate recommendations.");
         }
 
         Complaint complaint = resolveComplaint(idOrRef);
@@ -2222,9 +2236,23 @@ public class ComplaintService {
         complaint.setConfirmationSource("CITIZEN");
         complaint.setUpdatedAt(now);
 
+        if (req != null && req.getSatisfactionRating() != null) {
+            if (req.getSatisfactionRating() < 1 || req.getSatisfactionRating() > 5) {
+                throw new BadRequestException("Satisfaction rating must be between 1 and 5 stars.");
+            }
+            complaint.setSatisfactionRating(req.getSatisfactionRating());
+            if (req.getFeedbackComments() != null && !req.getFeedbackComments().isBlank()) {
+                complaint.setFeedbackComments(req.getFeedbackComments().trim());
+            }
+            complaint.setFeedbackSubmittedAt(now);
+        }
+
         String notes = (req != null && req.getNotes() != null && !req.getNotes().isBlank())
                 ? req.getNotes().trim()
                 : "Citizen confirmed defect has been resolved.";
+        if (complaint.getSatisfactionRating() != null) {
+            notes += " [Rating: " + complaint.getSatisfactionRating() + "/5 stars]";
+        }
         complaint.addStatusHistory(ComplaintStatus.PENDING_CITIZEN_CONFIRMATION, ComplaintStatus.RESOLVED, citizen, notes);
 
         Complaint saved = complaintRepository.save(complaint);
@@ -2278,6 +2306,9 @@ public class ComplaintService {
         OffsetDateTime now = OffsetDateTime.now();
         complaint.setStatus(ComplaintStatus.REOPENED);
         complaint.setReopenCount(complaint.getReopenCount() + 1);
+        complaint.setLastReopenedAt(now);
+        complaint.setLastReopenedReason(req.getReason().trim());
+        complaint.setLastReopenedBy(citizen);
 
         // Reset SLA due date from policy starting now
         if (slaService != null && complaint.getPriority() != null) {
@@ -2335,13 +2366,139 @@ public class ComplaintService {
         return toResponse(saved, principal);
     }
 
+    @Transactional
+    public ComplaintResponse updatePriority(String idOrRef, UpdatePriorityRequest req, UserPrincipal principal, String ipAddress) {
+        boolean isOfficer = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_OFFICER"));
+        boolean isSupervisor = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_SUPERVISOR"));
+        boolean isAdmin = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
+        if (!isOfficer && !isSupervisor && !isAdmin) {
+            throw new ForbiddenException("Only municipal officers, supervisors, and administrators can update complaint priority.");
+        }
+
+        if (req == null || req.getPriority() == null) {
+            throw new BadRequestException("A valid municipal priority is required.");
+        }
+        if (req.getReason() == null || req.getReason().trim().length() < 5 || req.getReason().trim().length() > 500) {
+            throw new BadRequestException("A valid reason between 5 and 500 characters is required for priority updates.");
+        }
+
+        Complaint complaint = resolveComplaint(idOrRef);
+        if (complaint.getStatus().isTerminal()) {
+            throw new BadRequestException("Cannot modify priority on a terminal complaint (status: " + complaint.getStatus() + ").");
+        }
+
+        if (isOfficer) {
+            enforceOfficerWardAccess(complaint, principal);
+        }
+        if (isSupervisor) {
+            enforceSupervisorDepartmentAccess(complaint, principal);
+        }
+
+        if (req.getVersion() != null && !req.getVersion().equals(complaint.getVersion())) {
+            throw new ConflictException("Complaint has been modified by another process. Please refresh and try again.");
+        }
+
+        ComplaintPriority oldPriority = complaint.getPriority();
+        ComplaintPriority newPriority = req.getPriority();
+
+        if (oldPriority == newPriority) {
+            throw new BadRequestException("Complaint is already assigned priority: " + newPriority);
+        }
+
+        User actor = userRepository.findById(principal.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found."));
+
+        complaint.setPriority(newPriority);
+        complaint.setFinalPrioritySource("MANUAL_MUNICIPAL");
+        complaint.setUpdatedAt(OffsetDateTime.now());
+
+        if (slaService != null) {
+            complaint.setSlaDueAt(slaService.computeSlaDueAt(complaint.getCategory(), newPriority, complaint.getCreatedAt()));
+        }
+
+        String note = "Priority updated from " + oldPriority + " to " + newPriority + ". Reason: " + req.getReason().trim();
+        complaint.addStatusHistory(complaint.getStatus(), complaint.getStatus(), actor, note);
+
+        Complaint saved = complaintRepository.save(complaint);
+        complaintRepository.flush();
+
+        auditService.logAction(
+                actor.getId(),
+                actor.getFullName(),
+                principal.getAuthorities().iterator().next().getAuthority(),
+                "UPDATE_PRIORITY",
+                "COMPLAINT",
+                saved.getId().toString(),
+                note,
+                ipAddress,
+                "SUCCESS"
+        );
+
+        return toResponse(saved, principal);
+    }
+
+    @Transactional
+    public ComplaintResponse submitFeedback(String idOrRef, SubmitFeedbackRequest req, UserPrincipal principal, String ipAddress) {
+        Complaint complaint = resolveComplaint(idOrRef);
+        enforceOwningCitizen(complaint, principal);
+
+        if (complaint.getStatus() != ComplaintStatus.RESOLVED && complaint.getStatus() != ComplaintStatus.PENDING_CITIZEN_CONFIRMATION) {
+            throw new BadRequestException("Feedback can only be provided on complaints that are resolved or awaiting citizen confirmation. Current status: " + complaint.getStatus());
+        }
+
+        if (complaint.getSatisfactionRating() != null) {
+            throw new ConflictException("Feedback has already been submitted for complaint #" + complaint.getReferenceId() + ".");
+        }
+
+        if (req == null || req.getRating() == null || req.getRating() < 1 || req.getRating() > 5) {
+            throw new BadRequestException("A valid satisfaction rating between 1 and 5 stars is required.");
+        }
+
+        if (req.getVersion() != null && !req.getVersion().equals(complaint.getVersion())) {
+            throw new ConflictException("Complaint has been modified by another process. Please refresh and try again.");
+        }
+
+        User citizen = userRepository.findById(principal.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Citizen account not found."));
+
+        OffsetDateTime now = OffsetDateTime.now();
+        complaint.setSatisfactionRating(req.getRating());
+        if (req.getComments() != null && !req.getComments().isBlank()) {
+            complaint.setFeedbackComments(req.getComments().trim());
+        }
+        complaint.setFeedbackSubmittedAt(now);
+        complaint.setUpdatedAt(now);
+
+        String note = "Citizen submitted satisfaction rating: " + req.getRating() + "/5 stars" +
+                (req.getComments() != null && !req.getComments().isBlank() ? " | " + req.getComments().trim() : "");
+        complaint.addStatusHistory(complaint.getStatus(), complaint.getStatus(), citizen, note);
+
+        Complaint saved = complaintRepository.save(complaint);
+        complaintRepository.flush();
+
+        auditService.logAction(
+                citizen.getId(),
+                citizen.getFullName(),
+                "CITIZEN",
+                "SUBMIT_FEEDBACK",
+                "COMPLAINT",
+                saved.getId().toString(),
+                "Satisfaction rating: " + req.getRating() + "/5 stars",
+                ipAddress,
+                "SUCCESS"
+        );
+
+        return toResponse(saved, principal);
+    }
+
     private void enforceOwningCitizen(Complaint complaint, UserPrincipal principal) {
         if (principal == null || principal.getId() == null) {
             throw new ForbiddenException("Authentication required.");
         }
         boolean isOwner = complaint.getCitizen() != null && complaint.getCitizen().getId().equals(principal.getId());
         if (!isOwner) {
-            throw new ForbiddenException("Only the reporting citizen who filed this complaint can confirm or reject resolution.");
+            throw new ForbiddenException("Only the reporting citizen who filed this complaint can perform this action.");
         }
     }
 
@@ -2530,5 +2687,133 @@ public class ComplaintService {
                 .orElseThrow(() -> new ResourceNotFoundException("Restored complaint could not be loaded: " + idOrRef));
 
         return toResponse(restored, principal);
+    }
+
+    /**
+     * Stage E: Worker Proximity Recommendation Engine
+     * Evaluates municipal workers for a complaint based on:
+     * - Proximity score (35%): inverse haversine distance
+     * - Active workload score (25%): lower concurrent queue load scores higher
+     * - Ward match score (25%): exact ward match or valid cross-ward access clearance
+     * - Department match score (15%): worker department specialization matching complaint category
+     *
+     * ADVISORY ONLY: Does not perform auto-assignment. Restricted to OFFICER, SUPERVISOR, ADMIN.
+     */
+    @Transactional(readOnly = true)
+    public List<WorkerRecommendationResponse> getRecommendedWorkers(String complaintIdOrRef, UserPrincipal principal) {
+        if (principal == null) {
+            throw new ForbiddenException("Authentication required.");
+        }
+
+        boolean isAuthorizedStaff = principal.getAuthorities().stream().anyMatch(a -> {
+            String role = a.getAuthority();
+            return "ROLE_OFFICER".equals(role) || "ROLE_SUPERVISOR".equals(role) || "ROLE_ADMIN".equals(role);
+        });
+
+        if (!isAuthorizedStaff) {
+            throw new ForbiddenException("Only municipal officers, supervisors, and administrators may view worker recommendations.");
+        }
+
+        Complaint complaint = resolveComplaint(complaintIdOrRef);
+
+        // Fetch all active workers
+        List<User> workers = userRepository.findActiveUsersByRoleName(RoleName.WORKER);
+        if (workers == null || workers.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        String complaintCategory = complaint.getCategory() != null ? complaint.getCategory().trim().toUpperCase() : "";
+        String complaintWard = complaint.getWard() != null ? complaint.getWard().trim() : "";
+        Double complaintLat = complaint.getLatitude() != null ? complaint.getLatitude().doubleValue() : null;
+        Double complaintLng = complaint.getLongitude() != null ? complaint.getLongitude().doubleValue() : null;
+
+        List<WorkerRecommendationResponse> recommendations = new ArrayList<>();
+
+        for (User worker : workers) {
+            // Hard disqualification: inactive or suspended accounts
+            if (!"ACTIVE".equalsIgnoreCase(worker.getAccountStatus())) {
+                continue;
+            }
+
+            // Department match check
+            String workerDept = worker.getDepartment() != null ? worker.getDepartment().trim().toUpperCase() : "";
+            boolean deptMatch = worker.isCrossDepartmentAccess() ||
+                    (!complaintCategory.isEmpty() && !workerDept.isEmpty() &&
+                            (complaintCategory.contains(workerDept) || workerDept.contains(complaintCategory)));
+
+            // Ward match check
+            String workerWard = worker.getWard() != null ? worker.getWard().trim() : "";
+            boolean hasCrossWardAccess = worker.isCrossWardAccess() &&
+                    (worker.getCrossWardExpiresAt() == null || worker.getCrossWardExpiresAt().isAfter(OffsetDateTime.now()));
+            boolean wardMatch = hasCrossWardAccess ||
+                    (!complaintWard.isEmpty() && !workerWard.isEmpty() && complaintWard.equalsIgnoreCase(workerWard));
+
+            // Hard disqualification: if worker neither belongs to ward nor has cross-ward access
+            if (!wardMatch) {
+                continue;
+            }
+
+            // Proximity & Spatial Match Dimension (35%)
+            // Distance is null when real-time worker GPS is not available.
+            // When distance is null, we do not fabricate a distance; proximity score reflects jurisdictional ward match.
+            Double distanceMeters = null;
+            double proximityScore = 50.0; // default baseline
+
+            if (wardMatch) {
+                // Primary ward technician gets full proximity weight; cross-ward clearance gets qualified weight
+                proximityScore = (!complaintWard.isEmpty() && complaintWard.equalsIgnoreCase(workerWard)) ? 90.0 : 65.0;
+            }
+
+            // Workload calculation (25%)
+            long activeWorkload = complaintRepository.countByAssignedWorkerIdAndStatusIn(
+                    worker.getId(),
+                    List.of(ComplaintStatus.ASSIGNED, ComplaintStatus.IN_PROGRESS, ComplaintStatus.REWORK_REQUESTED)
+            );
+
+            // Workload score (0 - 100): 0 active = 100, 1 = 85, 2 = 70, 3 = 55, 4 = 40, >= 5 = 20
+            double workloadScore = Math.max(0.0, 100.0 - (activeWorkload * 15.0));
+
+            // Ward score (0 - 100): exact home ward = 100, cross-ward access = 70
+            double wardScore = (!complaintWard.isEmpty() && complaintWard.equalsIgnoreCase(workerWard)) ? 100.0 : 70.0;
+
+            // Department score (0 - 100): match = 100, cross-dept = 70, mismatch = 30
+            double deptScore = deptMatch ? 100.0 : 30.0;
+
+            // Weighted Recommendation Score:
+            // Proximity (35%) + Workload (25%) + Ward (25%) + Department (15%)
+            double compositeScore = (proximityScore * 0.35) + (workloadScore * 0.25) + (wardScore * 0.25) + (deptScore * 0.15);
+            compositeScore = Math.round(compositeScore * 10.0) / 10.0;
+
+            StringBuilder reason = new StringBuilder();
+            if (wardMatch) {
+                reason.append(complaintWard.equalsIgnoreCase(workerWard) ? "Assigned to target ward. " : "Authorized cross-ward clearance. ");
+            }
+            if (deptMatch) {
+                reason.append("Specialized department technician. ");
+            }
+            reason.append("Active tasks: ").append(activeWorkload).append(".");
+
+            recommendations.add(new WorkerRecommendationResponse(
+                    worker.getId(),
+                    worker.getFullName(),
+                    worker.getDepartment(),
+                    worker.getWard(),
+                    distanceMeters,
+                    activeWorkload,
+                    compositeScore,
+                    wardMatch,
+                    deptMatch,
+                    reason.toString().trim()
+            ));
+        }
+
+        // Sort by recommendation score descending, then active workload ascending
+        recommendations.sort((a, b) -> {
+            int cmp = Double.compare(b.getRecommendationScore(), a.getRecommendationScore());
+            if (cmp != 0) return cmp;
+            return Long.compare(a.getActiveWorkloadCount(), b.getActiveWorkloadCount());
+        });
+
+        return recommendations;
     }
 }

@@ -132,8 +132,18 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
         Optional<User> byUid = userRepository.findByFirebaseUid(uid);
         if (byUid.isPresent()) {
             User existing = byUid.get();
+            boolean changed = false;
             if (emailVerified && !existing.isEmailVerified()) {
                 existing.setEmailVerified(true);
+                changed = true;
+            }
+            // Transition PENDING_VERIFICATION to ACTIVE once email is verified;
+            // strictly preserve SUSPENDED, DISABLED, DELETED, and PENDING_ACTIVATION
+            if (emailVerified && "PENDING_VERIFICATION".equalsIgnoreCase(existing.getAccountStatus())) {
+                existing.setAccountStatus("ACTIVE");
+                changed = true;
+            }
+            if (changed) {
                 userRepository.save(existing);
             }
             return existing;
@@ -189,7 +199,7 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
             newUser.setEmail(email);
             newUser.setWard(null);
             newUser.setDepartment("Resident Community Member");
-            newUser.setAccountStatus("ACTIVE");
+            newUser.setAccountStatus(emailVerified ? "ACTIVE" : "PENDING_VERIFICATION");
             newUser.setEmailVerified(emailVerified);
             newUser.setTrustScore(90);
             newUser.setFirebaseUid(uid);

@@ -30,6 +30,7 @@ public interface ComplaintRepository extends JpaRepository<Complaint, UUID> {
     @EntityGraph(attributePaths = {"citizen", "assignedOfficer", "assignedWorker"})
     List<Complaint> findByCitizenIdOrderByCreatedAtDesc(UUID citizenId);
 
+    @EntityGraph(attributePaths = {"citizen", "assignedOfficer", "assignedWorker"})
     @Query("SELECT c FROM Complaint c WHERE c.citizen.id = :citizenId AND " +
            "c.latitude IS NOT NULL AND c.longitude IS NOT NULL AND " +
            "c.latitude BETWEEN :minLat AND :maxLat AND " +
@@ -50,6 +51,7 @@ public interface ComplaintRepository extends JpaRepository<Complaint, UUID> {
     @EntityGraph(attributePaths = {"citizen", "assignedOfficer", "assignedWorker"})
     Page<Complaint> findByAssignedWorkerIdAndStatusOrderByCreatedAtDesc(UUID workerId, ComplaintStatus status, Pageable pageable);
 
+    @EntityGraph(attributePaths = {"citizen", "assignedOfficer", "assignedWorker"})
     @Query("SELECT c FROM Complaint c WHERE c.assignedWorker.id = :workerId AND " +
            "c.latitude IS NOT NULL AND c.longitude IS NOT NULL AND " +
            "c.latitude BETWEEN :minLat AND :maxLat AND " +
@@ -76,6 +78,7 @@ public interface ComplaintRepository extends JpaRepository<Complaint, UUID> {
     @EntityGraph(attributePaths = {"citizen", "assignedOfficer", "assignedWorker"})
     Page<Complaint> findByWardIgnoreCaseOrderByCreatedAtDesc(String ward, Pageable pageable);
 
+    @EntityGraph(attributePaths = {"citizen", "assignedOfficer", "assignedWorker"})
     @Query("SELECT c FROM Complaint c WHERE " +
            "c.latitude IS NOT NULL AND c.longitude IS NOT NULL AND " +
            "c.latitude >= :minLat AND c.latitude <= :maxLat AND " +
@@ -88,6 +91,7 @@ public interface ComplaintRepository extends JpaRepository<Complaint, UUID> {
             @Param("maxLng") BigDecimal maxLng,
             Pageable pageable);
 
+    @EntityGraph(attributePaths = {"citizen", "assignedOfficer", "assignedWorker"})
     @Query("SELECT c FROM Complaint c WHERE " +
            "c.latitude IS NOT NULL AND c.longitude IS NOT NULL AND " +
            "c.latitude >= :minLat AND c.latitude <= :maxLat AND " +
@@ -190,6 +194,7 @@ public interface ComplaintRepository extends JpaRepository<Complaint, UUID> {
     @Query("UPDATE Complaint c SET c.status = com.civicfix.complaint.ComplaintStatus.RESOLVED, c.confirmedAt = :now, c.confirmationSource = 'AUTO', c.updatedAt = :now WHERE c.id = :id AND c.status = com.civicfix.complaint.ComplaintStatus.PENDING_CITIZEN_CONFIRMATION")
     int autoConfirmResolution(@Param("id") UUID id, @Param("now") OffsetDateTime now);
 
+    @EntityGraph(attributePaths = {"citizen", "assignedOfficer", "assignedWorker"})
     @Query("SELECT c FROM Complaint c WHERE c.escalatedAt IS NOT NULL " +
            "AND (:wardFilter = '' OR LOWER(c.ward) = :wardFilter) " +
            "AND (:categoryFilter = '' OR LOWER(c.category) = :categoryFilter) " +
@@ -251,6 +256,12 @@ public interface ComplaintRepository extends JpaRepository<Complaint, UUID> {
 
     @Query("SELECT COUNT(c) FROM Complaint c WHERE c.visionAt >= :startOfDay AND c.visionStatus IN ('OK', 'FAILED')")
     long countDailyVisionInvocations(@Param("startOfDay") OffsetDateTime startOfDay);
+
+    @Query("SELECT COUNT(c) FROM Complaint c WHERE c.visionStatus = :status")
+    long countByVisionStatus(@Param("status") String status);
+
+    @Query("SELECT COUNT(c) FROM Complaint c WHERE c.visionStatus = 'RUNNING' AND c.visionAt < :stuckCutoff")
+    long countStuckRunningRows(@Param("stuckCutoff") OffsetDateTime stuckCutoff);
 
     @Modifying(clearAutomatically = true)
     @Query("UPDATE Complaint c SET c.visionStatus = 'FAILED', c.visionReason = 'Vision triage timed out or process crashed while RUNNING' WHERE c.visionStatus = 'RUNNING' AND c.visionAt < :stuckCutoff")

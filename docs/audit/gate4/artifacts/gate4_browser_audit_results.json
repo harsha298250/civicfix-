@@ -1,0 +1,1115 @@
+{
+  "executedAt": "2026-12-01T11:51:57.890Z",
+  "serverBaseUrl": "http://127.0.0.1:54241",
+  "inlineScriptHash": "sha256-ioeRArc9NgEywDU8SItF2M6w5FIzPF2Q91WAFmlm0Vo=",
+  "task05Csp": {
+    "exactBackendCspHeader": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://images.unsplash.com; connect-src 'self' https://*.tile.openstreetmap.org https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; font-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "exactModeDomViolations": [
+      {
+        "violatedDirective": "script-src-elem",
+        "effectiveDirective": "script-src-elem",
+        "blockedURI": "inline",
+        "lineNumber": 15,
+        "sourceFile": "http://127.0.0.1:54241/"
+      }
+    ],
+    "exactModeRootHtmlLength": 26217,
+    "hashModeDomViolations": [],
+    "cspLogWarningsOrErrors": []
+  },
+  "task06Journeys": {
+    "citizen": {
+      "login": {
+        "ok": true,
+        "role": "CITIZEN",
+        "pathAfter": "/citizen/dashboard",
+        "heading": "Welcome back, Aarav"
+      },
+      "negativeRouteChecks": {
+        "attemptedOfficer": "/citizen/dashboard",
+        "attemptedAdmin": "/citizen/dashboard"
+      },
+      "reportPageHeading": "Report a Municipal Defect"
+    },
+    "officer": {
+      "login": {
+        "ok": true,
+        "role": "OFFICER",
+        "pathAfter": "/officer/dashboard",
+        "heading": "Operations Command Overview"
+      },
+      "queueLoadedComplaint": true
+    },
+    "worker": {
+      "login": {
+        "ok": true,
+        "role": "WORKER",
+        "pathAfter": "/worker/dashboard",
+        "heading": ""
+      },
+      "evidenceTitleLoaded": true,
+      "offlineBannerVisible": true
+    },
+    "supervisor": {
+      "login": {
+        "ok": true,
+        "role": "SUPERVISOR",
+        "pathAfter": "/supervisor/escalations",
+        "heading": "Supervisory SLA & Escalations Command"
+      },
+      "escalationVisible": true
+    },
+    "admin": {
+      "login": {
+        "ok": true,
+        "role": "ADMIN",
+        "pathAfter": "/admin/dashboard",
+        "heading": "Platform Control Center"
+      },
+      "usersRendered": true
+    }
+  },
+  "task07Accessibility": {
+    "pagesAudited": 9,
+    "results": [
+      {
+        "route": "Landing /",
+        "url": "/",
+        "htmlLang": "en-IN",
+        "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+        "h1Count": 1,
+        "headingCount": 17,
+        "headingSkips": 2,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "namelessInteractive": [],
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 8,
+        "lowContrastItems": [
+          {
+            "tag": "BUTTON",
+            "text": "EN",
+            "ratio": 2.33,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "Track\narrow_forward",
+            "ratio": 3.07,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "Explore All 4 Workspaces\narrow",
+            "ratio": 3.61,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "Launch Workspace\narrow_forward",
+            "ratio": 3.35,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "Launch Workspace\narrow_forward",
+            "ratio": 3.35,
+            "minReq": 4.5
+          }
+        ],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "Skip to main content",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "share_location\nCivicFix",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "BUTTON",
+            "id": null,
+            "role": null,
+            "text": "How It Works",
+            "outlineWidth": "1.6px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "BUTTON",
+            "id": null,
+            "role": null,
+            "text": "Features",
+            "outlineWidth": "1.6px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "map\nLive City Map",
+            "outlineWidth": "1.6px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          }
+        ]
+      },
+      {
+        "route": "Login /login",
+        "url": "/login",
+        "htmlLang": "en-IN",
+        "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+        "h1Count": 1,
+        "headingCount": 4,
+        "headingSkips": 1,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "namelessInteractive": [],
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 4,
+        "lowContrastItems": [
+          {
+            "tag": "BUTTON",
+            "text": "EN",
+            "ratio": 2.33,
+            "minReq": 4.5
+          },
+          {
+            "tag": "BUTTON",
+            "text": "EN",
+            "ratio": 2.33,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "Forgot Password?",
+            "ratio": 3.35,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "Enroll as a Citizen",
+            "ratio": 3.35,
+            "minReq": 4.5
+          }
+        ],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "Skip to main content",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "share_location\nCivicFix",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "BUTTON",
+            "id": null,
+            "role": null,
+            "text": "How It Works",
+            "outlineWidth": "1.6px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "BUTTON",
+            "id": null,
+            "role": null,
+            "text": "Features",
+            "outlineWidth": "1.6px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "map\nLive City Map",
+            "outlineWidth": "1.6px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          }
+        ]
+      },
+      {
+        "route": "Public Map /map",
+        "url": "/map",
+        "htmlLang": "en-IN",
+        "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+        "h1Count": 1,
+        "headingCount": 6,
+        "headingSkips": 1,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "namelessInteractive": [],
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 4,
+        "lowContrastItems": [
+          {
+            "tag": "BUTTON",
+            "text": "EN",
+            "ratio": 2.33,
+            "minReq": 4.5
+          },
+          {
+            "tag": "BUTTON",
+            "text": "TN State",
+            "ratio": 1.9,
+            "minReq": 4.5
+          },
+          {
+            "tag": "BUTTON",
+            "text": "whatshot\nHeatmap",
+            "ratio": 1.9,
+            "minReq": 4.5
+          },
+          {
+            "tag": "BUTTON",
+            "text": "Fit TN",
+            "ratio": 1.9,
+            "minReq": 4.5
+          }
+        ],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "Skip to main content",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "share_location\nCivicFix",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "BUTTON",
+            "id": null,
+            "role": null,
+            "text": "How It Works",
+            "outlineWidth": "1.6px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "BUTTON",
+            "id": null,
+            "role": null,
+            "text": "Features",
+            "outlineWidth": "1.6px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "map\nLive City Map",
+            "outlineWidth": "1.6px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          }
+        ]
+      },
+      {
+        "route": "Citizen Dashboard /citizen/dashboard",
+        "url": "/citizen/dashboard",
+        "htmlLang": "en-IN",
+        "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+        "h1Count": 1,
+        "headingCount": 2,
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 1,
+        "unlabeledControls": [
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "name": null,
+            "id": null,
+            "placeholder": "Search by ticket ID (#CF-2026-00124), issue title, street..."
+          }
+        ],
+        "namelessInteractiveCount": 0,
+        "namelessInteractive": [],
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 4,
+        "lowContrastItems": [
+          {
+            "tag": "BUTTON",
+            "text": "EN",
+            "ratio": 2.33,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "Track Work\narrow_forward",
+            "ratio": 2.33,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "View Status\narrow_forward",
+            "ratio": 2.59,
+            "minReq": 4.5
+          },
+          {
+            "tag": "BUTTON",
+            "text": "All Reports",
+            "ratio": 3.35,
+            "minReq": 4.5
+          }
+        ],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "Skip to main content",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "location_on\ncheck\nCivicFix\nCITIZEN PORTA",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "dashboard\nDashboard",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "list_alt\nMy Complaints",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "notifications\nNotifications\n2",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      },
+      {
+        "route": "Report Complaint /citizen/complaints/new",
+        "url": "/citizen/complaints/new",
+        "htmlLang": "en-IN",
+        "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+        "h1Count": 1,
+        "headingCount": 3,
+        "headingSkips": 1,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 1,
+        "unlabeledControls": [
+          {
+            "tag": "SELECT",
+            "type": "select-one",
+            "name": null,
+            "id": null,
+            "placeholder": null
+          }
+        ],
+        "namelessInteractiveCount": 0,
+        "namelessInteractive": [],
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 3,
+        "lowContrastItems": [
+          {
+            "tag": "BUTTON",
+            "text": "EN",
+            "ratio": 2.33,
+            "minReq": 4.5
+          },
+          {
+            "tag": "BUTTON",
+            "text": "add_road\nPothole & Road Hazard",
+            "ratio": 3.07,
+            "minReq": 4.5
+          },
+          {
+            "tag": "BUTTON",
+            "text": "mic_none\nSpeak Description\nEN-",
+            "ratio": 3.07,
+            "minReq": 4.5
+          }
+        ],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "Skip to main content",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "location_on\ncheck\nCivicFix\nCITIZEN PORTA",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "dashboard\nDashboard",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "list_alt\nMy Complaints",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "notifications\nNotifications\n2",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      },
+      {
+        "route": "Officer Dashboard /officer/dashboard",
+        "url": "/officer/dashboard",
+        "htmlLang": "en-IN",
+        "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+        "h1Count": 1,
+        "headingCount": 4,
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 1,
+        "unlabeledControls": [
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "name": null,
+            "id": null,
+            "placeholder": "Search complaint ID (#CF-2026-...), defect title, category, or address..."
+          }
+        ],
+        "namelessInteractiveCount": 0,
+        "namelessInteractive": [],
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 3,
+        "lowContrastItems": [
+          {
+            "tag": "BUTTON",
+            "text": "EN",
+            "ratio": 2.33,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "View All Issues (2)\narrow_forw",
+            "ratio": 3.35,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "View All Issues →",
+            "ratio": 2.33,
+            "minReq": 4.5
+          }
+        ],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "Skip to main content",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "account_balance\nCivicFix\nMUNICIPAL OPS",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "dashboard\nOverview",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "inbox\nComplaint Queue",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "assignment_turned_in\nReview & Assignment",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      },
+      {
+        "route": "Worker Dashboard /worker/dashboard",
+        "url": "/worker/dashboard",
+        "htmlLang": "en-IN",
+        "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+        "h1Count": 0,
+        "headingCount": 4,
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "namelessInteractive": [],
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 2,
+        "lowContrastItems": [
+          {
+            "tag": "BUTTON",
+            "text": "EN",
+            "ratio": 2.33,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "View All",
+            "ratio": 3.35,
+            "minReq": 4.5
+          }
+        ],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "Skip to main content",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "precision_manufacturing\nCivicFix\nFIELD O",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "dashboard\nMy Dashboard",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "assignment\nAssigned Tasks",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "manage_search\nTask Details",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      },
+      {
+        "route": "Supervisor Escalations /supervisor/escalations",
+        "url": "/supervisor/escalations",
+        "htmlLang": "en-IN",
+        "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+        "h1Count": 1,
+        "headingCount": 2,
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 2,
+        "unlabeledControls": [
+          {
+            "tag": "SELECT",
+            "type": "select-one",
+            "name": null,
+            "id": null,
+            "placeholder": null
+          },
+          {
+            "tag": "SELECT",
+            "type": "select-one",
+            "name": null,
+            "id": null,
+            "placeholder": null
+          }
+        ],
+        "namelessInteractiveCount": 0,
+        "namelessInteractive": [],
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 1,
+        "lowContrastItems": [
+          {
+            "tag": "BUTTON",
+            "text": "EN",
+            "ratio": 2.33,
+            "minReq": 4.5
+          }
+        ],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "Skip to main content",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "shield_person\nCivicFix\nSLA\nSUPERVISORY C",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "crisis_alert\nEscalations Queue",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "monitoring\nOperational Analytics",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "map\nLive Issue Map",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      },
+      {
+        "route": "Admin Dashboard /admin/dashboard",
+        "url": "/admin/dashboard",
+        "htmlLang": "en-IN",
+        "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+        "h1Count": 1,
+        "headingCount": 4,
+        "headingSkips": 1,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "namelessInteractive": [],
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 3,
+        "lowContrastItems": [
+          {
+            "tag": "BUTTON",
+            "text": "EN",
+            "ratio": 2.33,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "View All (5)",
+            "ratio": 3.35,
+            "minReq": 4.5
+          },
+          {
+            "tag": "A",
+            "text": "Full Ledger",
+            "ratio": 3.35,
+            "minReq": 4.5
+          }
+        ],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "Skip to main content",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "admin_panel_settings\nCivicFix Admin Suit",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "dashboard\nOverview",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "group\nUser Directory & Approvals",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "id": null,
+            "role": null,
+            "text": "verified_user\nRoles & RBAC Matrix",
+            "outlineWidth": "0.8px",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      }
+    ],
+    "mobile375Overflow": {
+      "home": false,
+      "citizenDashboard": false
+    }
+  },
+  "consoleErrors": [],
+  "pageExceptions": [
+    "Uncaught",
+    "Uncaught"
+  ],
+  "apiCallsRecordedCount": 62,
+  "apiLogSample": [
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "hasCsrf": false,
+      "role": "ANON"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "hasCsrf": false,
+      "role": "ANON"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "hasCsrf": false,
+      "role": "ANON"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "hasCsrf": false,
+      "role": "ANON"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints/public/trust",
+      "hasCsrf": false,
+      "role": "ANON"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints/public/map",
+      "hasCsrf": false,
+      "role": "ANON"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "hasCsrf": false,
+      "role": "ANON"
+    },
+    {
+      "method": "GET",
+      "path": "/api/test/session",
+      "hasCsrf": false,
+      "role": "ANON"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "hasCsrf": false,
+      "role": "CITIZEN"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints",
+      "hasCsrf": false,
+      "role": "CITIZEN"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications",
+      "hasCsrf": false,
+      "role": "CITIZEN"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications/unread-count",
+      "hasCsrf": false,
+      "role": "CITIZEN"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications/unread-count",
+      "hasCsrf": false,
+      "role": "CITIZEN"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints",
+      "hasCsrf": false,
+      "role": "CITIZEN"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints",
+      "hasCsrf": false,
+      "role": "CITIZEN"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints",
+      "hasCsrf": false,
+      "role": "CITIZEN"
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/features",
+      "hasCsrf": false,
+      "role": "CITIZEN"
+    },
+    {
+      "method": "GET",
+      "path": "/api/test/session",
+      "hasCsrf": false,
+      "role": "CITIZEN"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "hasCsrf": false,
+      "role": "OFFICER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints",
+      "hasCsrf": false,
+      "role": "OFFICER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications",
+      "hasCsrf": false,
+      "role": "OFFICER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications/unread-count",
+      "hasCsrf": false,
+      "role": "OFFICER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications/unread-count",
+      "hasCsrf": false,
+      "role": "OFFICER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/officer/analytics/summary",
+      "hasCsrf": false,
+      "role": "OFFICER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints",
+      "hasCsrf": false,
+      "role": "OFFICER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints",
+      "hasCsrf": false,
+      "role": "OFFICER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/test/session",
+      "hasCsrf": false,
+      "role": "OFFICER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "hasCsrf": false,
+      "role": "WORKER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints",
+      "hasCsrf": false,
+      "role": "WORKER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications",
+      "hasCsrf": false,
+      "role": "WORKER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications/unread-count",
+      "hasCsrf": false,
+      "role": "WORKER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications/unread-count",
+      "hasCsrf": false,
+      "role": "WORKER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints/aaaa1111-1111-1111-1111-111111111111",
+      "hasCsrf": false,
+      "role": "WORKER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/complaints/aaaa1111-1111-1111-1111-111111111111/history",
+      "hasCsrf": false,
+      "role": "WORKER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/test/session",
+      "hasCsrf": false,
+      "role": "WORKER"
+    }
+  ]
+}

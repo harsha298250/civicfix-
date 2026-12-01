@@ -175,7 +175,9 @@
     "RESOLVED": "Verified Resolved",
     "REWORK_REQUESTED": "Rework Requested",
     "REOPENED": "Reopened",
-    "REJECTED": "Rejected"
+    "REJECTED": "Rejected",
+    "ESCALATED": "SLA Escalated",
+    "CLOSED": "Closed"
   },
   "categories": {
     "roads": "Pothole & Road Hazard",
@@ -926,7 +928,9 @@
     "downloadingReceipt": "Generating Signed PDF...",
     "timelineTitle": "Audit & Progress Timeline",
     "evidenceTitle": "Resolution Evidence & Field Photographs",
-    "locationTitle": "GPS Coordinates & Ward Boundary"
+    "locationTitle": "GPS Coordinates & Ward Boundary",
+    "share": "Share",
+    "shareWhatsApp": "WhatsApp"
   },
   "adminDashboard": {
     "controlCenter": "Platform Control Center",
@@ -980,6 +984,7 @@
     "serverUnreachable": "Cannot reach the municipal server. Please check your connection and retry."
   },
   "workerDashboard": {
+    "workspaceTitle": "Field Crew Workspace",
     "activeSession": "Active Field Dispatch Session",
     "crewLead": "Crew Lead:",
     "unit": "Unit:",

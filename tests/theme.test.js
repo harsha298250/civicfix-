@@ -101,6 +101,8 @@ describe('CivicFix Theme System — Light, Dark, System & Persistence Tests', ()
     }
 
     const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8');
-    assert.ok(indexHtml.includes('civicfix_theme'), 'index.html must include pre-render theme script to prevent FOUC');
+    assert.ok(indexHtml.includes('src="/theme-init.js"'), 'index.html must reference external /theme-init.js to satisfy strict script-src CSP');
+    const themeInitSrc = fs.readFileSync(path.join(rootDir, 'public', 'theme-init.js'), 'utf-8');
+    assert.ok(themeInitSrc.includes('civicfix_theme'), 'public/theme-init.js must apply civicfix_theme preference before hydration to prevent FOUC');
   });
 });

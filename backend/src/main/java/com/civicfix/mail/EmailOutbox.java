@@ -64,6 +64,9 @@ public class EmailOutbox {
     @Column(name = "locked_by", length = 128)
     private String lockedBy;
 
+    @Column(name = "submitted_at")
+    private OffsetDateTime submittedAt;
+
     @PrePersist
     protected void onCreate() {
         OffsetDateTime now = OffsetDateTime.now();
@@ -220,5 +223,20 @@ public class EmailOutbox {
 
     public void setLockedBy(String lockedBy) {
         this.lockedBy = lockedBy;
+    }
+
+    public OffsetDateTime getSubmittedAt() {
+        return submittedAt;
+    }
+
+    public void setSubmittedAt(OffsetDateTime submittedAt) {
+        this.submittedAt = submittedAt;
+    }
+
+    public boolean isTerminal() {
+        return "DELIVERED".equalsIgnoreCase(status) ||
+               "BOUNCED".equalsIgnoreCase(status) ||
+               "COMPLAINED".equalsIgnoreCase(status) ||
+               "FAILED".equalsIgnoreCase(status);
     }
 }

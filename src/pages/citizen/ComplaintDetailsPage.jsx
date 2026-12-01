@@ -30,10 +30,29 @@ export const ComplaintDetailsPage = () => {
   const [escalating, setEscalating] = useState(false);
   const [escalateError, setEscalateError] = useState(null);
 
-  // Citizen Confirmation & Reopen States
+  // Priority Governance State (for staff personas)
+  const [showPriorityModal, setShowPriorityModal] = useState(false);
+  const [newPriority, setNewPriority] = useState('HIGH');
+  const [priorityReason, setPriorityReason] = useState('');
+  const [updatingPriority, setUpdatingPriority] = useState(false);
+  const [priorityError, setPriorityError] = useState(null);
+
+  // Citizen Confirmation & Satisfaction Rating States
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [satisfactionRating, setSatisfactionRating] = useState(5);
+  const [feedbackComments, setFeedbackComments] = useState('');
 
+  // Standalone Feedback Modal State
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  const [feedbackError, setFeedbackError] = useState(null);
+
+  // Case Activity Timeline
+  const [timeline, setTimeline] = useState([]);
+  const [loadingTimeline, setLoadingTimeline] = useState(false);
+
+  // Rejection & Reopening States
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectPhoto, setRejectPhoto] = useState(null);
@@ -46,11 +65,15 @@ export const ComplaintDetailsPage = () => {
     (complaint?.citizen?.id && currentUser.id === complaint.citizen.id)
   );
 
+  const isStaff = currentUser && ['OFFICER', 'SUPERVISOR', 'ADMIN'].includes(currentUser.role);
+
   const handleConfirmFix = async () => {
     setConfirming(true);
     try {
       const res = await apiClient.complaints.confirmResolution(complaint.id, {
-        version: complaint.version
+        version: complaint.version,
+        satisfactionRating: satisfactionRating,
+        feedbackComments: feedbackComments.trim() || undefined
       });
       const updated = res?.data || res;
       setComplaint(prev => ({
@@ -58,15 +81,79 @@ export const ComplaintDetailsPage = () => {
         ...updated,
         status: COMPLAINT_STATUS.RESOLVED,
         confirmedAt: updated.confirmedAt || new Date().toISOString(),
-        confirmationSource: 'CITIZEN'
+        confirmationSource: 'CITIZEN',
+        satisfactionRating: updated.satisfactionRating || satisfactionRating,
+        feedbackComments: updated.feedbackComments || feedbackComments.trim()
       }));
       setShowConfirmModal(false);
-      showToast('Resolution confirmed! Thank you for helping keep our city clean and safe.', 'success');
+      showToast('Resolution confirmed! Thank you for rating our municipal service.', 'success');
+      fetchTimeline();
     } catch (err) {
       console.error('Failed to confirm resolution:', err);
       showToast(err.message || 'Failed to confirm resolution.', 'error');
     } finally {
       setConfirming(false);
+    }
+  };
+
+  const handleFeedbackSubmit = async (e) => {
+    e.preventDefault();
+    setSubmittingFeedback(true);
+    setFeedbackError(null);
+    try {
+      const res = await apiClient.complaints.submitFeedback(complaint.id, {
+        rating: satisfactionRating,
+        comments: feedbackComments.trim() || undefined,
+        version: complaint.version
+      });
+      const updated = res?.data || res;
+      setComplaint(prev => ({
+        ...prev,
+        ...updated,
+        satisfactionRating: updated.satisfactionRating || satisfactionRating,
+        feedbackComments: updated.feedbackComments || feedbackComments.trim()
+      }));
+      setShowFeedbackModal(false);
+      showToast('Thank you! Your feedback has been recorded.', 'success');
+      fetchTimeline();
+    } catch (err) {
+      console.error('Failed to submit feedback:', err);
+      setFeedbackError(err.message || 'Failed to submit feedback.');
+    } finally {
+      setSubmittingFeedback(false);
+    }
+  };
+
+  const handlePriorityUpdate = async (e) => {
+    e.preventDefault();
+    if (!priorityReason.trim() || priorityReason.trim().length < 5) {
+      setPriorityError('Please provide a justification (minimum 5 characters).');
+      return;
+    }
+    setUpdatingPriority(true);
+    setPriorityError(null);
+    try {
+      const res = await apiClient.complaints.updatePriority(complaint.id, {
+        priority: newPriority,
+        reason: priorityReason.trim(),
+        version: complaint.version
+      });
+      const updated = res?.data || res;
+      setComplaint(prev => ({
+        ...prev,
+        ...updated,
+        priority: updated.priority || newPriority,
+        slaDueAt: updated.slaDueAt
+      }));
+      setShowPriorityModal(false);
+      setPriorityReason('');
+      showToast(`Complaint priority updated to ${newPriority}.`, 'success');
+      fetchTimeline();
+    } catch (err) {
+      console.error('Failed to update priority:', err);
+      setPriorityError(err.message || 'Failed to update priority.');
+    } finally {
+      setUpdatingPriority(false);
     }
   };
 
@@ -167,9 +254,23 @@ export const ComplaintDetailsPage = () => {
     }
   }, [complaintId]);
 
+  const fetchTimeline = useCallback(async () => {
+    if (!complaintId) return;
+    setLoadingTimeline(true);
+    try {
+      const res = await apiClient.complaints.getHistory(complaintId);
+      setTimeline(res?.data || res || []);
+    } catch (err) {
+      console.warn('Failed to load case timeline:', err);
+    } finally {
+      setLoadingTimeline(false);
+    }
+  }, [complaintId]);
+
   useEffect(() => {
     fetchComplaint();
-  }, [fetchComplaint]);
+    fetchTimeline();
+  }, [fetchComplaint, fetchTimeline]);
 
   if (loading) {
     return (
@@ -262,6 +363,50 @@ export const ComplaintDetailsPage = () => {
     showToast(`Copied #${ref} to clipboard!`, 'info');
   };
 
+  // GAP-06: Citizen Complaint Sharing
+  const handleShareComplaint = async () => {
+    if (!complaint) return;
+    const ref = complaint.referenceId || complaint.id;
+    const shareUrl = window.location.href;
+    const shareText = `CivicFix Complaint #${ref}: ${complaint.title} (${complaint.category || 'General Defect'}). Track resolution status:`;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `CivicFix #${ref}`,
+          text: shareText,
+          url: shareUrl
+        });
+        showToast('Complaint shared successfully!', 'success');
+        return;
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          console.warn('Native share error, falling back to clipboard:', err);
+        } else {
+          return;
+        }
+      }
+    }
+
+    if (navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+        showToast('Complaint link and summary copied to clipboard!', 'success');
+      } catch {
+        showToast('Unable to copy link to clipboard.', 'error');
+      }
+    }
+  };
+
+  const handleShareWhatsApp = () => {
+    if (!complaint) return;
+    const ref = complaint.referenceId || complaint.id;
+    const shareUrl = window.location.href;
+    const shareText = `CivicFix Complaint #${ref}: ${complaint.title} (${complaint.category || 'General Defect'}). Status: ${complaint.status}. Track at: ${shareUrl}`;
+    const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
+
   const handleDownloadPdfReceipt = async () => {
     if (!complaint) return;
     setDownloadingPdf(true);
@@ -351,6 +496,22 @@ export const ComplaintDetailsPage = () => {
                 <span>Copy</span>
               </button>
               <button
+                onClick={handleShareComplaint}
+                className="inline-flex items-center gap-1 text-xs text-on-surface-variant hover:text-primary px-2 py-1 rounded bg-surface-container-low hover:bg-surface-container transition-colors"
+                title="Share complaint link"
+              >
+                <span className="material-symbols-outlined text-[14px]">share</span>
+                <span>{t('complaintDetails.share') || 'Share'}</span>
+              </button>
+              <button
+                onClick={handleShareWhatsApp}
+                className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 px-2 py-1 rounded bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 transition-colors border border-emerald-200 dark:border-emerald-800/40"
+                title="Share via WhatsApp"
+              >
+                <span className="material-symbols-outlined text-[14px]">chat</span>
+                <span>{t('complaintDetails.shareWhatsApp') || 'WhatsApp'}</span>
+              </button>
+              <button
                 onClick={handleDownloadPdfReceipt}
                 disabled={downloadingPdf}
                 className="inline-flex items-center gap-1.5 text-xs text-primary font-semibold px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 transition-all shadow-xs disabled:opacity-50"
@@ -361,7 +522,7 @@ export const ComplaintDetailsPage = () => {
                 </span>
                 <span>{downloadingPdf ? 'Generating...' : 'Receipt (PDF)'}</span>
               </button>
-              <span className="text-outline-variant">•</span>
+              <span className="text-outline">•</span>
               <span className="text-xs text-on-surface-variant flex items-center gap-1">
                 <span className="material-symbols-outlined text-[14px]">calendar_today</span>
                 <span>{new Date(complaint.createdAt).toLocaleDateString()}</span>
@@ -396,6 +557,21 @@ export const ComplaintDetailsPage = () => {
               >
                 <span className="material-symbols-outlined text-[16px]">crisis_alert</span>
                 <span>Escalate</span>
+              </button>
+            )}
+            {isStaff && !complaint?.status?.startsWith('RESOLV') && !complaint?.status?.startsWith('REJECT') && !complaint?.status?.startsWith('CLOSE') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNewPriority(complaint.priority || 'HIGH');
+                  setPriorityReason('');
+                  setPriorityError(null);
+                  setShowPriorityModal(true);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-surface-container border border-outline-variant/40 hover:bg-surface-container-high text-on-surface text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
+              >
+                <span className="material-symbols-outlined text-[16px] text-amber-600">flag</span>
+                <span>Set Priority</span>
               </button>
             )}
             <Link
@@ -440,6 +616,92 @@ export const ComplaintDetailsPage = () => {
           </div>
         </div>
       </section>
+
+      {/* Reopening / Dispute Notice Banner */}
+      {complaint.reopenCount > 0 && (
+        <section className="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 text-amber-900 shadow-sm">
+          <span className="material-symbols-outlined text-amber-600 text-[24px] shrink-0 mt-0.5">history_toggle_drop_down</span>
+          <div className="space-y-1 w-full">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-xs uppercase tracking-wide text-amber-900">Dispute & Reopening History</span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 text-[10px] font-bold">
+                  Reopened {complaint.reopenCount} time{complaint.reopenCount > 1 ? 's' : ''}
+                </span>
+              </div>
+              {complaint.lastReopenedAt && (
+                <span className="text-[11px] text-amber-800/80 font-mono">
+                  {new Date(complaint.lastReopenedAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+            {complaint.lastReopenedReason && (
+              <p className="text-xs text-amber-850 leading-relaxed">
+                <strong>Latest Reason:</strong> {complaint.lastReopenedReason}
+              </p>
+            )}
+            {complaint.lastReopenedByName && (
+              <p className="text-[11px] text-amber-700">
+                Disputed by: {complaint.lastReopenedByName}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Citizen Feedback Display Card */}
+      {complaint.satisfactionRating ? (
+        <section className="bg-emerald-50 border border-emerald-300 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 text-emerald-950 shadow-sm">
+          <span className="material-symbols-outlined text-emerald-600 text-[24px] shrink-0 mt-0.5">thumb_up</span>
+          <div className="space-y-1.5 w-full">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-xs uppercase tracking-wide text-emerald-900">Citizen Satisfaction Feedback</span>
+              <div className="flex items-center text-amber-500 text-xs">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <span key={star} className="material-symbols-outlined text-[18px]">
+                    {star <= complaint.satisfactionRating ? 'star' : 'star_border'}
+                  </span>
+                ))}
+                <span className="ml-1.5 font-bold text-emerald-900 text-xs">({complaint.satisfactionRating}/5 Stars)</span>
+              </div>
+            </div>
+            {complaint.feedbackComments && (
+              <p className="text-xs text-emerald-850 leading-relaxed italic">
+                "{complaint.feedbackComments}"
+              </p>
+            )}
+            {complaint.feedbackSubmittedAt && (
+              <p className="text-[11px] text-emerald-700/80">
+                Feedback submitted on {new Date(complaint.feedbackSubmittedAt).toLocaleDateString()}
+              </p>
+            )}
+          </div>
+        </section>
+      ) : (
+        complaint.status === COMPLAINT_STATUS.RESOLVED && isOwningCitizen && (
+          <section className="bg-gradient-to-r from-teal-50 to-emerald-50 border border-teal-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-teal-900 flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-teal-600 text-[18px]">rate_review</span>
+                How satisfied are you with this resolution?
+              </p>
+              <p className="text-[11px] text-teal-700">Your feedback helps municipal teams review resolution quality.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSatisfactionRating(5);
+                setFeedbackComments('');
+                setFeedbackError(null);
+                setShowFeedbackModal(true);
+              }}
+              className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-all shadow-sm shrink-0"
+            >
+              Rate Resolution Quality
+            </button>
+          </section>
+        )
+      )}
 
       {/* Citizen Confirmation Action Banner */}
       {currentEffectiveStatus === COMPLAINT_STATUS.PENDING_CITIZEN_CONFIRMATION && isOwningCitizen && (
@@ -818,6 +1080,95 @@ export const ComplaintDetailsPage = () => {
         </div>
       </section>
 
+      {/* Case Activity Timeline Section */}
+      <section className="bg-surface-container-lowest rounded-2xl p-6 border border-outline-variant/30 space-y-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-on-surface">
+            <span className="material-symbols-outlined text-primary text-[22px]">timeline</span>
+            <h3 className="font-headline font-bold text-sm">Case Activity Timeline</h3>
+          </div>
+          {loadingTimeline && (
+            <span className="text-[11px] text-on-surface-variant flex items-center gap-1">
+              <span className="material-symbols-outlined text-[14px] animate-spin">refresh</span>
+              Syncing history...
+            </span>
+          )}
+        </div>
+
+        {timeline && timeline.length > 0 ? (
+          <div className="relative border-l-2 border-outline-variant/30 ml-3.5 space-y-4 py-2">
+            {timeline.map((item, idx) => {
+              const eventDate = item.timestamp ? new Date(item.timestamp).toLocaleString() : 'N/A';
+              const eventType = item.eventType || 'STATUS_CHANGE';
+              let badgeBg = 'bg-surface-container text-on-surface';
+              let icon = 'update';
+
+              if (eventType === 'SUBMITTED') {
+                badgeBg = 'bg-blue-100 text-blue-800';
+                icon = 'note_add';
+              } else if (eventType === 'ASSIGNED') {
+                badgeBg = 'bg-indigo-100 text-indigo-800';
+                icon = 'engineering';
+              } else if (eventType === 'IN_PROGRESS') {
+                badgeBg = 'bg-amber-100 text-amber-800';
+                icon = 'construction';
+              } else if (eventType === 'EVIDENCE_SUBMITTED') {
+                badgeBg = 'bg-purple-100 text-purple-800';
+                icon = 'task';
+              } else if (eventType === 'RESOLUTION_VERIFIED') {
+                badgeBg = 'bg-teal-100 text-teal-800';
+                icon = 'verified';
+              } else if (eventType === 'RESOLVED') {
+                badgeBg = 'bg-emerald-100 text-emerald-800';
+                icon = 'check_circle';
+              } else if (eventType === 'REOPENED') {
+                badgeBg = 'bg-rose-100 text-rose-800';
+                icon = 'history_toggle_drop_down';
+              } else if (eventType === 'PRIORITY_CHANGE') {
+                badgeBg = 'bg-orange-100 text-orange-800';
+                icon = 'flag';
+              } else if (eventType === 'FEEDBACK_SUBMITTED') {
+                badgeBg = 'bg-emerald-100 text-emerald-800';
+                icon = 'thumb_up';
+              }
+
+              return (
+                <div key={item.id || idx} className="relative pl-6">
+                  <div className="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-surface-container-lowest border-2 border-primary flex items-center justify-center">
+                    <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+                  </div>
+
+                  <div className="p-3 bg-surface-container-low rounded-xl text-xs space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 font-bold text-on-surface">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold flex items-center gap-1 ${badgeBg}`}>
+                          <span className="material-symbols-outlined text-[12px]">{icon}</span>
+                          {eventType.replace(/_/g, ' ')}
+                        </span>
+                        {item.changedByName && (
+                          <span className="text-on-surface-variant font-normal">
+                            by <strong>{item.changedByName}</strong> {item.actorRole ? `(${item.actorRole})` : ''}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-tertiary font-mono">{eventDate}</span>
+                    </div>
+
+                    {item.notes && (
+                      <p className="text-[11px] text-on-surface-variant leading-relaxed">
+                        {item.notes}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-xs text-on-surface-variant italic py-2">No activity recorded yet.</p>
+        )}
+      </section>
+
       {/* Manual SLA Escalation Modal */}
       <ModalDialog
         isOpen={showEscalateModal}
@@ -888,14 +1239,53 @@ export const ComplaintDetailsPage = () => {
         title={
           <div className="flex items-center gap-2 text-emerald-600">
             <span className="material-symbols-outlined text-[26px]">task_alt</span>
-            <span className="text-on-surface">Confirm Resolution & Close Ticket</span>
+            <span className="text-on-surface">Confirm Resolution & Rate Experience</span>
           </div>
         }
       >
         <div className="space-y-4">
           <p className="text-xs text-on-surface-variant leading-relaxed">
-            Are you satisfied that the repair work for ticket #{complaint.referenceId || complaint.id} has properly resolved the issue? This will record your confirmation and mark the complaint as officially resolved.
+            Please confirm that ticket #{complaint.referenceId || complaint.id} was fixed satisfactorily. You may also rate the repair quality below.
           </p>
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">
+              Satisfaction Rating (1 to 5 Stars)
+            </label>
+            <div className="flex items-center gap-2">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setSatisfactionRating(star)}
+                  className="p-1 rounded-lg hover:bg-surface-container text-amber-500 transition-colors focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <span className="material-symbols-outlined text-[28px]">
+                    {star <= satisfactionRating ? 'star' : 'star_border'}
+                  </span>
+                </button>
+              ))}
+              <span className="text-xs font-bold text-on-surface ml-2">
+                {satisfactionRating} of 5 Stars
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="confirm-feedback-field" className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+              Feedback Comments (Optional)
+            </label>
+            <textarea
+              id="confirm-feedback-field"
+              rows={2}
+              placeholder="Share details regarding the repair quality or field worker professionalism..."
+              value={feedbackComments}
+              onChange={(e) => setFeedbackComments(e.target.value)}
+              maxLength={1000}
+              className="w-full p-2.5 bg-surface-container-low rounded-xl text-xs text-on-surface border border-outline-variant/40 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -912,10 +1302,168 @@ export const ComplaintDetailsPage = () => {
               className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-1.5 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               {confirming && <span className="material-symbols-outlined text-[16px] animate-spin">refresh</span>}
-              <span>Yes, Confirm Fix</span>
+              <span>Confirm & Close Ticket</span>
             </button>
           </div>
         </div>
+      </ModalDialog>
+
+      {/* Standalone Citizen Feedback Modal (for resolved tickets) */}
+      <ModalDialog
+        isOpen={showFeedbackModal}
+        onClose={() => setShowFeedbackModal(false)}
+        title={
+          <div className="flex items-center gap-2 text-teal-600">
+            <span className="material-symbols-outlined text-[26px]">rate_review</span>
+            <span className="text-on-surface">Rate Resolution Quality</span>
+          </div>
+        }
+      >
+        <form onSubmit={handleFeedbackSubmit} className="space-y-4">
+          <p className="text-xs text-on-surface-variant leading-relaxed">
+            Rate your satisfaction with the repair of #{complaint.referenceId || complaint.id}.
+          </p>
+
+          {feedbackError && (
+            <div role="alert" className="p-3 rounded-xl bg-red-50 text-red-700 text-xs border border-red-200">
+              {feedbackError}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">
+              Rating <span className="text-red-500">*</span>
+            </label>
+            <div className="flex items-center gap-2">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setSatisfactionRating(star)}
+                  className="p-1 rounded-lg hover:bg-surface-container text-amber-500 transition-colors focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <span className="material-symbols-outlined text-[28px]">
+                    {star <= satisfactionRating ? 'star' : 'star_border'}
+                  </span>
+                </button>
+              ))}
+              <span className="text-xs font-bold text-on-surface ml-2">
+                {satisfactionRating} of 5 Stars
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="standalone-feedback-field" className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+              Feedback Notes (Optional)
+            </label>
+            <textarea
+              id="standalone-feedback-field"
+              rows={3}
+              placeholder="Provide comments about how the issue was resolved..."
+              value={feedbackComments}
+              onChange={(e) => setFeedbackComments(e.target.value)}
+              maxLength={1000}
+              className="w-full p-2.5 bg-surface-container-low rounded-xl text-xs text-on-surface border border-outline-variant/40 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowFeedbackModal(false)}
+              disabled={submittingFeedback}
+              className="px-4 py-2 bg-surface-container rounded-xl text-xs font-semibold text-on-surface hover:bg-surface-container-high focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submittingFeedback}
+              className="px-4 py-2 bg-teal-600 text-white rounded-xl text-xs font-semibold hover:bg-teal-700 disabled:opacity-50 flex items-center gap-1.5 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+            >
+              {submittingFeedback && <span className="material-symbols-outlined text-[16px] animate-spin">refresh</span>}
+              <span>Submit Feedback</span>
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* Municipal Priority Update Modal (Staff only) */}
+      <ModalDialog
+        isOpen={showPriorityModal}
+        onClose={() => setShowPriorityModal(false)}
+        title={
+          <div className="flex items-center gap-2 text-amber-600">
+            <span className="material-symbols-outlined text-[24px]">flag</span>
+            <span className="text-on-surface">Set Municipal Priority</span>
+          </div>
+        }
+      >
+        <form onSubmit={handlePriorityUpdate} className="space-y-4">
+          <p className="text-xs text-on-surface-variant leading-relaxed">
+            Update the official municipal priority for ticket #{complaint.referenceId || complaint.id}. This will recalculate SLA target deadlines and be recorded in case history.
+          </p>
+
+          {priorityError && (
+            <div role="alert" className="p-3 rounded-xl bg-red-50 text-red-700 text-xs border border-red-200">
+              {priorityError}
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="priority-select" className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+              Select Official Priority <span className="text-red-500">*</span>
+            </label>
+            <select
+              id="priority-select"
+              value={newPriority}
+              onChange={(e) => setNewPriority(e.target.value)}
+              className="w-full p-2.5 bg-surface-container-low rounded-xl text-xs text-on-surface border border-outline-variant/40 focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              <option value="CRITICAL">CRITICAL (Emergency / Hazard)</option>
+              <option value="HIGH">HIGH (Major Disruption)</option>
+              <option value="MEDIUM">MEDIUM (Standard Processing)</option>
+              <option value="LOW">LOW (Minor / Aesthetic)</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="priority-reason-field" className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+              Justification Reason <span className="text-red-500">*</span>
+            </label>
+            <textarea
+              id="priority-reason-field"
+              rows={3}
+              placeholder="State the municipal reason for adjusting ticket priority (minimum 5 characters)..."
+              value={priorityReason}
+              onChange={(e) => setPriorityReason(e.target.value)}
+              minLength={5}
+              maxLength={500}
+              required
+              className="w-full p-2.5 bg-surface-container-low rounded-xl text-xs text-on-surface border border-outline-variant/40 focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowPriorityModal(false)}
+              disabled={updatingPriority}
+              className="px-4 py-2 bg-surface-container rounded-xl text-xs font-semibold text-on-surface hover:bg-surface-container-high focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={updatingPriority}
+              className="px-4 py-2 bg-primary text-white rounded-xl text-xs font-semibold hover:bg-primary/90 disabled:opacity-50 flex items-center gap-1.5 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              {updatingPriority && <span className="material-symbols-outlined text-[16px] animate-spin">refresh</span>}
+              <span>Save Priority</span>
+            </button>
+          </div>
+        </form>
       </ModalDialog>
 
       {/* Citizen Rejection Modal */}

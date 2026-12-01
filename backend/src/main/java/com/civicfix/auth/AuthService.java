@@ -184,15 +184,18 @@ public class AuthService {
             String tokenHash = hashToken(rawToken);
             OffsetDateTime expiresAt = OffsetDateTime.now().plusHours(24);
 
+            EmailVerificationToken verificationToken = null;
             if (emailVerificationTokenRepository != null) {
-                EmailVerificationToken verificationToken = new EmailVerificationToken(savedUser, tokenHash, expiresAt, ipAddress);
-                emailVerificationTokenRepository.save(verificationToken);
+                EmailVerificationToken tokenToSave = new EmailVerificationToken(savedUser, tokenHash, expiresAt, ipAddress);
+                verificationToken = emailVerificationTokenRepository.save(tokenToSave);
             }
 
             String verificationUrl = appBaseUrl + "/verify-email?token=" + rawToken;
             try {
                 if (emailOutboxService != null) {
-                    String idemKey = "verify_" + savedUser.getId();
+                    String idemKey = verificationToken != null
+                            ? "verify_" + verificationToken.getId()
+                            : "verify_" + savedUser.getId();
                     emailOutboxService.enqueueEmail(
                             idemKey,
                             savedUser.getEmail(),

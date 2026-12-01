@@ -40,6 +40,9 @@ public class VisionTriageAsyncService {
     private final GeminiVisionTriageProvider geminiProvider;
     private final XaiVisionTriageProvider xaiProvider;
     private final TaskExecutor taskExecutor;
+    private final AiCircuitBreaker circuitBreaker;
+    private final ImagePrivacyPreprocessor imagePrivacyPreprocessor;
+    private final AiQuotaReservationService quotaReservationService;
 
     public VisionTriageAsyncService(
             ComplaintRepository complaintRepository,
@@ -50,6 +53,52 @@ public class VisionTriageAsyncService {
             GeminiVisionTriageProvider geminiProvider,
             XaiVisionTriageProvider xaiProvider,
             @Qualifier("visionTaskExecutor") TaskExecutor taskExecutor) {
+        this(complaintRepository, complaintPhotoRepository, storageService, rateLimiterService,
+                properties, geminiProvider, xaiProvider, taskExecutor, new AiCircuitBreaker(), new ImagePrivacyPreprocessor(), null);
+    }
+
+    public VisionTriageAsyncService(
+            ComplaintRepository complaintRepository,
+            ComplaintPhotoRepository complaintPhotoRepository,
+            StorageService storageService,
+            RateLimiterService rateLimiterService,
+            VisionTriageProperties properties,
+            GeminiVisionTriageProvider geminiProvider,
+            XaiVisionTriageProvider xaiProvider,
+            @Qualifier("visionTaskExecutor") TaskExecutor taskExecutor,
+            AiCircuitBreaker circuitBreaker) {
+        this(complaintRepository, complaintPhotoRepository, storageService, rateLimiterService,
+                properties, geminiProvider, xaiProvider, taskExecutor, circuitBreaker, new ImagePrivacyPreprocessor(), null);
+    }
+
+    public VisionTriageAsyncService(
+            ComplaintRepository complaintRepository,
+            ComplaintPhotoRepository complaintPhotoRepository,
+            StorageService storageService,
+            RateLimiterService rateLimiterService,
+            VisionTriageProperties properties,
+            GeminiVisionTriageProvider geminiProvider,
+            XaiVisionTriageProvider xaiProvider,
+            @Qualifier("visionTaskExecutor") TaskExecutor taskExecutor,
+            AiCircuitBreaker circuitBreaker,
+            ImagePrivacyPreprocessor imagePrivacyPreprocessor) {
+        this(complaintRepository, complaintPhotoRepository, storageService, rateLimiterService,
+                properties, geminiProvider, xaiProvider, taskExecutor, circuitBreaker, imagePrivacyPreprocessor, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public VisionTriageAsyncService(
+            ComplaintRepository complaintRepository,
+            ComplaintPhotoRepository complaintPhotoRepository,
+            StorageService storageService,
+            RateLimiterService rateLimiterService,
+            VisionTriageProperties properties,
+            GeminiVisionTriageProvider geminiProvider,
+            XaiVisionTriageProvider xaiProvider,
+            @Qualifier("visionTaskExecutor") TaskExecutor taskExecutor,
+            AiCircuitBreaker circuitBreaker,
+            ImagePrivacyPreprocessor imagePrivacyPreprocessor,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) AiQuotaReservationService quotaReservationService) {
         this.complaintRepository = complaintRepository;
         this.complaintPhotoRepository = complaintPhotoRepository;
         this.storageService = storageService;
@@ -58,6 +107,9 @@ public class VisionTriageAsyncService {
         this.geminiProvider = geminiProvider;
         this.xaiProvider = xaiProvider;
         this.taskExecutor = taskExecutor;
+        this.circuitBreaker = circuitBreaker != null ? circuitBreaker : new AiCircuitBreaker();
+        this.imagePrivacyPreprocessor = imagePrivacyPreprocessor != null ? imagePrivacyPreprocessor : new ImagePrivacyPreprocessor();
+        this.quotaReservationService = quotaReservationService != null ? quotaReservationService : new AiQuotaReservationService(null, complaintRepository);
     }
 
     public void submitVisionTriage(UUID complaintId, UUID citizenId) {
@@ -147,16 +199,7 @@ public class VisionTriageAsyncService {
             return;
         }
 
-        // 3. Global Daily Cap from DB
-        OffsetDateTime startOfDay = OffsetDateTime.now(ZoneOffset.UTC).toLocalDate().atStartOfDay().atOffset(ZoneOffset.UTC);
-        long dailyCount = complaintRepository.countDailyVisionInvocations(startOfDay);
-        if (dailyCount >= properties.getDailyCap()) {
-            complaintRepository.updateVisionStatus(complaintId, "SKIPPED", "Daily vision triage cap of " + properties.getDailyCap() + " reached", OffsetDateTime.now());
-            log.info("Vision triage status: SKIPPED (reason: Daily cap reached) for complaint ID [{}]", complaintId);
-            return;
-        }
-
-        // 4. Per-User Rate Limit
+        // 3. Per-User Rate Limit (Check rate limits BEFORE consuming global daily quota)
         if (citizenId != null) {
             ConsumptionProbe probe = rateLimiterService.tryConsume(
                     "ai_vision:user:" + citizenId,
@@ -170,7 +213,25 @@ public class VisionTriageAsyncService {
             }
         }
 
-        // 5. Read image bytes and analyze up to 3 candidate photos
+        // 4. Circuit Breaker Check (Do not burn daily quota if upstream provider circuit breaker is OPEN)
+        if (!circuitBreaker.allowExecution()) {
+            complaintRepository.updateVisionStatus(complaintId, "SKIPPED", "AI vision provider circuit breaker is OPEN due to upstream outages", OffsetDateTime.now());
+            log.warn("Vision triage status: SKIPPED (reason: Circuit breaker OPEN) for complaint ID [{}]", complaintId);
+            return;
+        }
+
+        // 5. Global Daily Cap from DB (Atomic Shared Reservation immediately prior to external provider call)
+        OffsetDateTime startOfDay = OffsetDateTime.now(ZoneOffset.UTC).toLocalDate().atStartOfDay().atOffset(ZoneOffset.UTC);
+        boolean quotaReserved = quotaReservationService != null
+                ? quotaReservationService.tryReserveQuota(complaintId, startOfDay, properties.getDailyCap())
+                : (complaintRepository.countDailyVisionInvocations(startOfDay) < properties.getDailyCap());
+        if (!quotaReserved) {
+            complaintRepository.updateVisionStatus(complaintId, "SKIPPED", "Daily vision triage cap of " + properties.getDailyCap() + " reached", OffsetDateTime.now());
+            log.info("Vision triage status: SKIPPED (reason: Daily cap reached) for complaint ID [{}]", complaintId);
+            return;
+        }
+
+        // 6. Read image bytes and analyze up to 3 candidate photos
         VisionTriageProvider provider = selectProvider();
         List<VisionTriageOutput> outputs = new ArrayList<>();
         String lastErrorReason = "Could not process photo";
@@ -205,12 +266,27 @@ public class VisionTriageAsyncService {
                     ? "image/png"
                     : "image/jpeg";
 
+            // Workstream 3: Image Privacy & EXIF Redaction Preprocessing before external AI transmission
+            byte[] imageBytesToSend = imageBytes;
+            if (imagePrivacyPreprocessor != null) {
+                ImagePrivacyPreprocessor.RedactionResult redaction =
+                        imagePrivacyPreprocessor.preprocessForExternalAi(imageBytes, mimeType);
+                if (redaction != null && redaction.success() && redaction.derivativeBytes() != null) {
+                    imageBytesToSend = redaction.derivativeBytes();
+                    mimeType = redaction.mimeType();
+                } else if (redaction != null && !redaction.success()) {
+                    log.info("Photo privacy preprocessing fallback note: {}", redaction.errorMessage());
+                }
+            }
+
             try {
-                VisionTriageOutput out = provider.analyze(imageBytes, mimeType);
+                VisionTriageOutput out = provider.analyze(imageBytesToSend, mimeType);
                 if (out != null) {
                     outputs.add(out);
+                    circuitBreaker.recordSuccess();
                 }
             } catch (Exception e) {
+                circuitBreaker.recordFailure(e);
                 String err = e.getMessage() != null && !e.getMessage().isBlank() ? e.getMessage() : e.getClass().getSimpleName();
                 if (err.length() > 300) {
                     err = err.substring(0, 300);
@@ -226,6 +302,9 @@ public class VisionTriageAsyncService {
             }
             complaintRepository.updateVisionStatus(complaintId, "FAILED", lastErrorReason, OffsetDateTime.now());
             log.warn("Vision triage status: FAILED (reason: {}) for complaint ID [{}]", lastErrorReason, complaintId);
+            if (quotaReservationService != null) {
+                quotaReservationService.releaseQuota(complaintId, startOfDay);
+            }
             return;
         }
 

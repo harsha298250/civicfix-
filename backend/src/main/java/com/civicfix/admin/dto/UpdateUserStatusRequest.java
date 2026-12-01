@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Pattern;
 public class UpdateUserStatusRequest {
 
     @NotBlank(message = "Account status is required.")
-    @Pattern(regexp = "^(ACTIVE|SUSPENDED)$", message = "Status must be either ACTIVE or SUSPENDED.")
+    @Pattern(regexp = "^(ACTIVE|SUSPENDED|DISABLED)$", message = "Status must be ACTIVE, SUSPENDED, or DISABLED.")
     private String status;
 
     private String reason;

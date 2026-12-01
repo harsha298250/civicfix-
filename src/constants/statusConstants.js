@@ -8,7 +8,9 @@ export const COMPLAINT_STATUS = {
   RESOLVED: 'RESOLVED',
   REWORK_REQUESTED: 'REWORK_REQUESTED',
   REOPENED: 'REOPENED',
-  REJECTED: 'REJECTED'
+  REJECTED: 'REJECTED',
+  ESCALATED: 'ESCALATED',
+  CLOSED: 'CLOSED'
 };
 
 export const STATUS_META = {
@@ -81,6 +83,20 @@ export const STATUS_META = {
     dotClass: 'bg-error',
     icon: 'cancel',
     description: 'Complaint rejected due to invalid jurisdiction, duplicate, or insufficient data.'
+  },
+  ESCALATED: {
+    label: 'SLA Escalated',
+    badgeClass: 'bg-rose-500/15 text-rose-700 border border-rose-500/30',
+    dotClass: 'bg-rose-600',
+    icon: 'priority_high',
+    description: 'Complaint escalated to supervisory SLA oversight.'
+  },
+  CLOSED: {
+    label: 'Closed',
+    badgeClass: 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/20',
+    dotClass: 'bg-emerald-600',
+    icon: 'task_alt',
+    description: 'Complaint resolution closed and archived.'
   }
 };
 

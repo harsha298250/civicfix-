@@ -26,12 +26,23 @@ export class ErrorBoundary extends React.Component {
   };
 
   handleReset = () => {
-    this.setState({ hasError: false, error: null });
-    window.location.href = '/';
+    if (this.props.onReset) {
+      this.props.onReset();
+      this.setState({ hasError: false, error: null });
+    } else {
+      this.setState({ hasError: false, error: null });
+      window.location.href = '/';
+    }
   };
 
   render() {
     if (this.state.hasError) {
+      if (this.props.fallback) {
+        return typeof this.props.fallback === 'function'
+          ? this.props.fallback({ error: this.state.error, reset: this.handleReset })
+          : this.props.fallback;
+      }
+
       let isTamil = false;
       try {
         isTamil = typeof window !== 'undefined' && window.localStorage.getItem('civicfix_language') === 'ta';
@@ -39,6 +50,38 @@ export class ErrorBoundary extends React.Component {
         isTamil = false;
       }
       const copy = (isTamil ? taTranslations : enTranslations).errorBoundary || enTranslations.errorBoundary;
+
+      // Scoped mode for embedded widgets/panels
+      if (this.props.scoped) {
+        return (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="p-4 rounded-xl bg-surface-container-low border border-error/20 text-on-surface my-2"
+          >
+            <div className="flex items-start gap-3">
+              <span className="material-symbols-outlined text-error text-xl shrink-0 mt-0.5">warning</span>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold text-sm text-on-surface">
+                  {this.props.title || copy?.scopedTitle || 'Component Error'}
+                </h3>
+                <p className="text-xs text-on-surface-variant mt-1">
+                  {copy?.scopedDesc || 'An error occurred loading this component. Other features remain unaffected.'}
+                </p>
+                <div className="mt-2.5 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={this.handleReset}
+                    className="px-3 py-1 text-xs rounded-lg bg-primary text-on-primary font-medium hover:bg-primary/90 transition-all"
+                  >
+                    {copy?.retry || 'Retry'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
 
       return (
         <div

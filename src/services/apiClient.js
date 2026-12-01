@@ -39,7 +39,7 @@ export const getCookie = (name) => {
 /**
  * Core HTTP Request Wrapper
  */
-export async function apiRequest(endpoint, options = {}) {
+export async function apiRequest(endpoint, options = {}, isRetry = false) {
   const baseUrl = getApiBaseUrl();
   let url;
   if (endpoint.startsWith('http://') || endpoint.startsWith('https://')) {
@@ -114,6 +114,25 @@ export async function apiRequest(endpoint, options = {}) {
     }
 
     if (!response.ok) {
+      // Safe CSRF refresh retry on long idle sessions (GAP-05)
+      if (!isRetry && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && response.status === 403) {
+        const isCsrfFailure =
+          data?.message?.toLowerCase().includes('token validation') ||
+          data?.message?.toLowerCase().includes('csrf') ||
+          data?.message?.toLowerCase().includes('security token');
+
+        if (isCsrfFailure) {
+          try {
+            // Re-seed CSRF cookie via dedicated un-ignored GET /api/auth/csrf endpoint (PH7-SEC-01)
+            const csrfUrl = url.includes('/api/') ? url.split('/api/')[0] + '/api/auth/csrf' : '/api/auth/csrf';
+            await fetch(csrfUrl, { method: 'GET', credentials: 'include' });
+            return await apiRequest(endpoint, options, true);
+          } catch (retryErr) {
+            // If recovery fails, fall through to standard error handling
+          }
+        }
+      }
+
       const retryAfter = response.headers ? (response.headers.get('Retry-After') || response.headers.get('retry-after')) : null;
       let errorMessage = data?.message || data?.error || `HTTP ${response.status}: Request failed`;
       if (response.status === 429) {
@@ -301,6 +320,15 @@ export const apiClient = {
       method: 'POST',
       body: payload
     }),
+    submitFeedback: (id, payload) => apiRequest(`/complaints/${encodeURIComponent(id)}/feedback`, {
+      method: 'POST',
+      body: payload
+    }),
+    updatePriority: (id, payload) => apiRequest(`/complaints/${encodeURIComponent(id)}/priority`, {
+      method: 'PATCH',
+      body: payload
+    }),
+    getRecommendedWorkers: (id) => apiRequest(`/complaints/${encodeURIComponent(id)}/recommended-workers`),
     rejectResolution: (id, payload, photoFile = null) => {
       if (photoFile) {
         const formData = new FormData();
@@ -397,6 +425,18 @@ export const apiClient = {
     reverseGeocode: (lat, lng) => apiRequest(`/gis/reverse-geocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`),
     getBoundariesState: () => apiRequest('/gis/boundaries/state'),
     getBoundariesZones: () => apiRequest('/gis/boundaries/zones'),
+    getHotspots: (params = {}) => {
+      const query = new URLSearchParams();
+      if (params.minLat !== undefined && params.minLat !== null) query.append('minLat', params.minLat);
+      if (params.maxLat !== undefined && params.maxLat !== null) query.append('maxLat', params.maxLat);
+      if (params.minLng !== undefined && params.minLng !== null) query.append('minLng', params.minLng);
+      if (params.maxLng !== undefined && params.maxLng !== null) query.append('maxLng', params.maxLng);
+      if (params.days !== undefined && params.days !== null) query.append('days', params.days);
+      if (params.category) query.append('category', params.category);
+      if (params.limit !== undefined && params.limit !== null) query.append('limit', params.limit);
+      const qs = query.toString();
+      return apiRequest(`/gis/hotspots${qs ? '?' + qs : ''}`);
+    },
     validateLocation: (payload) => apiRequest('/gis/validate-location', {
       method: 'POST',
       body: payload
@@ -529,6 +569,54 @@ export const apiClient = {
       return apiRequest(`/admin/analytics/monthly${qs ? '?' + qs : ''}`);
     },
     getYearlyAnalytics: () => apiRequest('/admin/analytics/yearly'),
+    getMunicipalSummary: (params = {}) => {
+      const query = new URLSearchParams();
+      if (params.startDate) query.append('startDate', params.startDate);
+      if (params.endDate) query.append('endDate', params.endDate);
+      if (params.ward && params.ward !== 'ALL') query.append('ward', params.ward);
+      if (params.category && params.category !== 'ALL') query.append('category', params.category);
+      if (params.cohortBasis) query.append('cohortBasis', params.cohortBasis);
+      const qs = query.toString();
+      return apiRequest(`/admin/analytics/summary${qs ? '?' + qs : ''}`);
+    },
+    getDepartmentPerformance: (params = {}) => {
+      const query = new URLSearchParams();
+      if (params.department && params.department !== 'ALL') query.append('department', params.department);
+      if (params.startDate) query.append('startDate', params.startDate);
+      if (params.endDate) query.append('endDate', params.endDate);
+      const qs = query.toString();
+      return apiRequest(`/admin/analytics/departments${qs ? '?' + qs : ''}`);
+    },
+    getWardSpatialAnalytics: (params = {}) => {
+      const query = new URLSearchParams();
+      if (params.startDate) query.append('startDate', params.startDate);
+      if (params.endDate) query.append('endDate', params.endDate);
+      if (params.category && params.category !== 'ALL') query.append('category', params.category);
+      const qs = query.toString();
+      return apiRequest(`/admin/analytics/spatial/wards${qs ? '?' + qs : ''}`);
+    },
+    getCivicAnomalies: (params = {}) => {
+      const query = new URLSearchParams();
+      if (params.minSample) query.append('minSample', params.minSample);
+      if (params.surgeThreshold) query.append('surgeThreshold', params.surgeThreshold);
+      const qs = query.toString();
+      return apiRequest(`/admin/analytics/anomalies${qs ? '?' + qs : ''}`);
+    },
+    downloadExecutivePdf: async (params = {}) => {
+      const query = new URLSearchParams();
+      if (params.department && params.department !== 'ALL') query.append('department', params.department);
+      if (params.ward && params.ward !== 'ALL') query.append('ward', params.ward);
+      if (params.startDate) query.append('startDate', params.startDate);
+      if (params.endDate) query.append('endDate', params.endDate);
+      const qs = query.toString();
+      const baseUrl = getApiBaseUrl();
+      const url = `${baseUrl.startsWith('http') ? baseUrl : ''}/admin/analytics/export/pdf${qs ? '?' + qs : ''}`;
+      const res = await fetch(url, { method: 'GET', credentials: 'include' });
+      if (!res.ok) {
+        throw new Error(`Failed to export PDF: HTTP ${res.status}`);
+      }
+      return await res.blob();
+    },
     downloadAnalyticsCsv: async (params = {}) => {
       const query = new URLSearchParams();
       if (params.reportType) query.append('reportType', params.reportType);

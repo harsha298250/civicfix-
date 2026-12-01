@@ -199,11 +199,18 @@ export const CitizenLayout = () => {
               <Link
                 key={item.path}
                 to={item.path}
-                className={`flex flex-col items-center gap-0.5 text-[10px] font-medium ${
+                className={`relative flex flex-col items-center gap-0.5 text-[10px] font-medium ${
                   isActive ? 'text-primary-container font-bold' : 'text-on-surface-variant'
                 }`}
               >
-                <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                <div className="relative">
+                  <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                  {item.badge && (
+                    <span className="absolute -top-1 -right-2 px-1 py-0.2 rounded-full text-[9px] bg-error text-white font-bold leading-tight min-w-[14px] text-center">
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
                 <span>{item.label}</span>
               </Link>
             );

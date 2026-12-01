@@ -538,7 +538,7 @@ export const LoginPage = () => {
 
               <Link
                 to="/forgot-password"
-                className="text-xs font-medium text-[#137A70] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                className="text-xs font-medium text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
               >
                 {t('auth.forgotPassword')}
               </Link>
@@ -642,7 +642,7 @@ export const LoginPage = () => {
           {/* Registration link */}
           <div className="text-center text-xs text-[#667384] pt-2 border-t border-[#E2E7ED]">
             {t('auth.dontHaveAccount')}{' '}
-            <Link to="/register" className="font-semibold text-[#137A70] hover:underline">
+            <Link to="/register" className="font-semibold text-primary hover:underline">
               {t('auth.registerLink')}
             </Link>
           </div>

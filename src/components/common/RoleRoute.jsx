@@ -7,7 +7,20 @@ import { useApp } from '../../context/AppContext';
  * Prevents citizens from accessing officer command tools (e.g. /officer/map) or admin settings.
  */
 export const RoleRoute = ({ children, allowedRoles }) => {
-  const { currentUser, showToast } = useApp();
+  const { currentUser, sessionLoading, showToast } = useApp();
+
+  if (sessionLoading && !currentUser) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        className="min-h-screen bg-surface flex items-center justify-center p-6 text-sm text-on-surface-variant"
+      >
+        Verifying authenticated session...
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return <Navigate to="/login" replace />;

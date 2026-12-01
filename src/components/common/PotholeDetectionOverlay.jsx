@@ -155,7 +155,7 @@ export const PotholeDetectionOverlay = ({
             <span className="material-symbols-outlined text-sm text-primary-container">adjust</span>
             <span>{boxes.length} {boxes.length === 1 ? 'Pothole' : 'Potholes'} Localized</span>
           </div>
-          <span className="text-outline-variant">|</span>
+          <span className="text-outline">|</span>
           <div className="text-tertiary font-mono">
             Coverage: <strong className="text-on-surface">{imageCoveragePercent}%</strong> of frame
           </div>

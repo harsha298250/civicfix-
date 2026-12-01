@@ -371,7 +371,17 @@ public class AdminAnalyticsService {
         String trimmed = sanitized.stripLeading();
         if (!trimmed.isEmpty()) {
             char firstChar = trimmed.charAt(0);
-            if (firstChar == '=' || firstChar == '+' || firstChar == '-' || firstChar == '@' || firstChar == '\t' || firstChar == '\r') {
+            // Protect against spreadsheet formula injection (=, +, -, @, \t, \r)
+            // However, do NOT prepend single quote to legitimate negative numbers (e.g. -10, -5.5)
+            boolean isLegitimateNumber = false;
+            if (firstChar == '-' || firstChar == '+') {
+                try {
+                    Double.parseDouble(trimmed);
+                    isLegitimateNumber = true;
+                } catch (NumberFormatException ignored) {}
+            }
+
+            if (!isLegitimateNumber && (firstChar == '=' || firstChar == '+' || firstChar == '-' || firstChar == '@' || firstChar == '\t' || firstChar == '\r')) {
                 sanitized = "'" + sanitized;
             }
         }

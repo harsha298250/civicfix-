@@ -1,0 +1,511 @@
+{
+  "executedAt": "2026-12-01T13:07:51.703Z",
+  "csp": {
+    "policyApplied": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://images.unsplash.com; connect-src 'self' https://*.tile.openstreetmap.org https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; font-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "externalThemeScriptLoaded": true,
+    "domViolationsCount": 0,
+    "domViolations": [],
+    "logViolationsCount": 0,
+    "logViolations": []
+  },
+  "coldReloadHydration": {
+    "unauthenticatedRedirectPath": "/login",
+    "roles": {
+      "CITIZEN": {
+        "pathAfterColdReload": "/citizen/dashboard",
+        "heading": "Welcome back, Aarav"
+      },
+      "negativeCitizenToOfficer": "/citizen/dashboard",
+      "negativeCitizenToAdmin": "/citizen/dashboard",
+      "OFFICER": {
+        "pathAfterColdReload": "/officer/dashboard",
+        "heading": "Operations Command Overview",
+        "showsTranslatedEscalated": true,
+        "leaksRawStatusEscalated": false,
+        "hasDoubleColonTypo": false
+      },
+      "WORKER": {
+        "pathAfterColdReload": "/worker/dashboard",
+        "heading": "Field Crew Workspace — Vikram Technician"
+      },
+      "SUPERVISOR": {
+        "pathAfterColdReload": "/supervisor/escalations",
+        "heading": "Supervisory SLA & Escalations Command"
+      },
+      "ADMIN": {
+        "pathAfterColdReload": "/admin/dashboard",
+        "heading": "Platform Control Center"
+      }
+    }
+  },
+  "accessibility": {
+    "pagesAudited": 9,
+    "mobileHome375Overflow": false,
+    "results": [
+      {
+        "route": "Landing /",
+        "url": "/",
+        "htmlLang": "en-IN",
+        "isDark": true,
+        "h1Count": 1,
+        "headings": [
+          1,
+          2,
+          2,
+          3,
+          3,
+          3,
+          3,
+          2,
+          3,
+          3,
+          3,
+          3,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 1,
+        "lowContrastItems": [
+          {
+            "tag": "A",
+            "text": "Unified Sign In",
+            "ratio": 1.02,
+            "minReq": 4.5
+          }
+        ],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "text": "Skip to main content",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "share_location\nCivicFix",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "BUTTON",
+            "text": "How It Works",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "BUTTON",
+            "text": "Features",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          }
+        ]
+      },
+      {
+        "route": "Login /login",
+        "url": "/login",
+        "htmlLang": "en-IN",
+        "isDark": true,
+        "h1Count": 1,
+        "headings": [
+          1,
+          2,
+          2,
+          2
+        ],
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 0,
+        "lowContrastItems": [],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "text": "Skip to main content",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "share_location\nCivicFix",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "BUTTON",
+            "text": "How It Works",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "BUTTON",
+            "text": "Features",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          }
+        ]
+      },
+      {
+        "route": "Public Map /map",
+        "url": "/map",
+        "htmlLang": "en-IN",
+        "isDark": true,
+        "h1Count": 1,
+        "headings": [
+          1,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 0,
+        "lowContrastItems": [],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "text": "Skip to main content",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "share_location\nCivicFix",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "BUTTON",
+            "text": "How It Works",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "BUTTON",
+            "text": "Features",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          }
+        ]
+      },
+      {
+        "route": "Citizen Dashboard /citizen/dashboard",
+        "url": "/citizen/dashboard",
+        "htmlLang": "en-IN",
+        "isDark": true,
+        "h1Count": 1,
+        "headings": [
+          1,
+          2
+        ],
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 0,
+        "lowContrastItems": [],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "text": "Skip to main content",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "location_on\ncheck\nCivicFix\nCITIZEN ",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "text": "dashboard\nDashboard",
+            "outlineStyle": "auto",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "list_alt\nMy Complaints",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      },
+      {
+        "route": "Report Complaint /citizen/complaints/new",
+        "url": "/citizen/complaints/new",
+        "htmlLang": "en-IN",
+        "isDark": true,
+        "h1Count": 1,
+        "headings": [
+          1,
+          2,
+          3
+        ],
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 0,
+        "lowContrastItems": [],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "text": "Skip to main content",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "location_on\ncheck\nCivicFix\nCITIZEN ",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "text": "dashboard\nDashboard",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "text": "list_alt\nMy Complaints",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      },
+      {
+        "route": "Officer Dashboard /officer/dashboard",
+        "url": "/officer/dashboard",
+        "htmlLang": "en-IN",
+        "isDark": true,
+        "h1Count": 1,
+        "headings": [
+          1,
+          2,
+          3,
+          3
+        ],
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 0,
+        "lowContrastItems": [],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "text": "Skip to main content",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "account_balance\nCivicFix\nMUNICIPAL ",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "text": "dashboard\nOverview",
+            "outlineStyle": "auto",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "inbox\nComplaint Queue",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      },
+      {
+        "route": "Worker Dashboard /worker/dashboard",
+        "url": "/worker/dashboard",
+        "htmlLang": "en-IN",
+        "isDark": true,
+        "h1Count": 1,
+        "headings": [
+          2,
+          1,
+          2,
+          3,
+          4
+        ],
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 0,
+        "lowContrastItems": [],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "text": "Skip to main content",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "precision_manufacturing\nCivicFix\nFI",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "text": "dashboard\nMy Dashboard",
+            "outlineStyle": "auto",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "assignment\nAssigned Tasks",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      },
+      {
+        "route": "Supervisor Escalations /supervisor/escalations",
+        "url": "/supervisor/escalations",
+        "htmlLang": "en-IN",
+        "isDark": true,
+        "h1Count": 1,
+        "headings": [
+          1,
+          2
+        ],
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 0,
+        "lowContrastItems": [],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "text": "Skip to main content",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "shield_person\nCivicFix\nSLA\nSUPERVIS",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "text": "crisis_alert\nEscalations Queue",
+            "outlineStyle": "auto",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "monitoring\nOperational Analytics",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      },
+      {
+        "route": "Admin Dashboard /admin/dashboard",
+        "url": "/admin/dashboard",
+        "htmlLang": "en-IN",
+        "isDark": true,
+        "h1Count": 1,
+        "headings": [
+          1,
+          2,
+          2,
+          2
+        ],
+        "headingSkips": 0,
+        "hasMain": true,
+        "hasNav": true,
+        "unlabeledControlCount": 0,
+        "unlabeledControls": [],
+        "namelessInteractiveCount": 0,
+        "imgsMissingAlt": 0,
+        "lowContrastCount": 0,
+        "lowContrastItems": [],
+        "overflowDesktopX": false,
+        "focusTrail": [
+          {
+            "tag": "A",
+            "text": "Skip to main content",
+            "outlineStyle": "solid",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "admin_panel_settings\nCivicFix Admin",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          },
+          {
+            "tag": "A",
+            "text": "dashboard\nOverview",
+            "outlineStyle": "auto",
+            "boxShadow": true
+          },
+          {
+            "tag": "A",
+            "text": "group\nUser Directory & Approvals",
+            "outlineStyle": "auto",
+            "boxShadow": false
+          }
+        ]
+      }
+    ]
+  },
+  "consoleErrors": [],
+  "pageExceptions": [
+    "Uncaught",
+    "Uncaught"
+  ]
+}

@@ -177,7 +177,7 @@ export const PublicLayout = () => {
             </div>
           </div>
           <div>
-            <h4 className="font-semibold text-sm uppercase tracking-wider text-gray-300 mb-3">{t('footer.publicPortals')}</h4>
+            <h2 className="font-semibold text-sm uppercase tracking-wider text-gray-300 mb-3">{t('footer.publicPortals')}</h2>
             <ul className="space-y-2 text-sm text-gray-400">
               <li><Link to="/citizen/complaints/new" className="hover:text-white transition-colors">{t('footer.reportCivicIssue')}</Link></li>
               <li><Link to="/login" className="hover:text-white transition-colors">{t('footer.unifiedLogin')}</Link></li>
@@ -186,7 +186,7 @@ export const PublicLayout = () => {
             </ul>
           </div>
           <div>
-            <h4 className="font-semibold text-sm uppercase tracking-wider text-gray-300 mb-3">{t('footer.workspaces')}</h4>
+            <h2 className="font-semibold text-sm uppercase tracking-wider text-gray-300 mb-3">{t('footer.workspaces')}</h2>
             <ul className="space-y-2 text-sm text-gray-400">
               <li><Link to="/citizen/dashboard" className="hover:text-white transition-colors">{t('footer.citizenDashboard')}</Link></li>
               <li><Link to="/officer/dashboard" className="hover:text-white transition-colors">{t('footer.officerCommand')}</Link></li>
@@ -195,13 +195,13 @@ export const PublicLayout = () => {
             </ul>
           </div>
           <div>
-            <h4 className="font-semibold text-sm uppercase tracking-wider text-gray-300 mb-3">{t('footer.legalCompliance')}</h4>
+            <h2 className="font-semibold text-sm uppercase tracking-wider text-gray-300 mb-3">{t('footer.legalCompliance')}</h2>
             <ul className="space-y-2 text-sm text-gray-400">
               <li><Link to="/legal/terms" className="hover:text-white transition-colors">{t('footer.termsOfService')}</Link></li>
               <li><Link to="/legal/privacy" className="hover:text-white transition-colors">{t('footer.privacyPolicy')}</Link></li>
               <li><Link to="/map" className="hover:text-white transition-colors">{t('footer.publicMap')}</Link></li>
               <li className="flex items-center gap-1.5 pt-1 text-xs text-gray-400">
-                <span className="material-symbols-outlined text-[16px] text-primary">shield</span>
+                <span className="material-symbols-outlined text-[16px] text-teal-300">shield</span>
                 <span>{t('footer.dataIsolated')}</span>
               </li>
             </ul>

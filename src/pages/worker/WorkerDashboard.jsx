@@ -42,6 +42,11 @@ export const WorkerDashboard = () => {
       )}
       {/* Active Crew Informational Banner matching Stitch Design */}
       <div className="bg-surface-container-lowest rounded-2xl shadow-sm border border-outline-variant/30 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="font-headline-sm text-xl font-bold text-on-surface">
+            {t('workerDashboard.workspaceTitle', 'Field Crew Workspace')} — {currentUser.name}
+          </h1>
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-3 bg-surface-container-low px-4 py-3 rounded-xl">
           <div className="flex flex-wrap items-center gap-4 text-xs">
             <div className="flex items-center gap-1.5 text-primary-container font-bold">

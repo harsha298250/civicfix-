@@ -354,7 +354,7 @@ export const AdminDashboard = () => {
                   <span className="material-symbols-outlined text-[22px]">verified</span>
                 </div>
                 <div>
-                  <h4 className="font-title text-sm font-bold text-on-surface">No Pending Staff Approvals</h4>
+                  <h2 className="font-title text-sm font-bold text-on-surface">No Pending Staff Approvals</h2>
                   <p className="text-xs text-on-surface-variant">
                     All municipal officer and field crew accounts are fully vetted and authorized with active operational permissions.
                   </p>
@@ -375,7 +375,7 @@ export const AdminDashboard = () => {
             {/* User Directory (7 cols) */}
             <div className="lg:col-span-7 bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-outline-variant/30 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-title text-base font-bold text-on-surface">Personnel & Resident Directory</h3>
+                <h2 className="font-title text-base font-bold text-on-surface">Personnel & Resident Directory</h2>
                 <Link to="/admin/users" className="text-xs font-semibold text-primary-container hover:underline">
                   View All ({summary?.totalUsers ?? recentUsers.length})
                 </Link>
@@ -435,7 +435,7 @@ export const AdminDashboard = () => {
             {/* Audit Log Stream (5 cols) */}
             <div className="lg:col-span-5 bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-outline-variant/30 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-title text-base font-bold text-on-surface">Recent Security Audit Events</h3>
+                <h2 className="font-title text-base font-bold text-on-surface">Recent Security Audit Events</h2>
                 <Link to="/admin/audit-logs" className="text-xs font-semibold text-primary-container hover:underline">
                   Full Ledger
                 </Link>

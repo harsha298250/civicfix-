@@ -89,20 +89,31 @@ public class SecurityConfig {
         requestHandler.setCsrfRequestAttributeName(null);
 
         http
-            .headers(headers -> headers
-                .referrerPolicy(referrer -> referrer
+            .headers(headers -> {
+                headers.referrerPolicy(referrer -> referrer
                     .policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)
-                )
-                .frameOptions(frame -> frame.deny())
-                .contentTypeOptions(org.springframework.security.config.Customizer.withDefaults())
-                .httpStrictTransportSecurity(hsts -> hsts
+                );
+                headers.frameOptions(frame -> frame.deny());
+                headers.contentTypeOptions(org.springframework.security.config.Customizer.withDefaults());
+                headers.httpStrictTransportSecurity(hsts -> hsts
                     .includeSubDomains(true)
                     .maxAgeInSeconds(31536000)
-                )
-                .permissionsPolicy(permissions -> permissions
+                );
+                headers.permissionsPolicy(permissions -> permissions
                     .policy("camera=(self), microphone=(), geolocation=(self)")
-                )
-            )
+                );
+                headers.contentSecurityPolicy(csp -> csp
+                    .policyDirectives("default-src 'self'; " +
+                        "script-src 'self'; " +
+                        "style-src 'self' 'unsafe-inline'; " +
+                        "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://images.unsplash.com; " +
+                        "connect-src 'self' https://*.tile.openstreetmap.org https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; " +
+                        "font-src 'self' data:; " +
+                        "frame-ancestors 'none'; " +
+                        "object-src 'none'; " +
+                        "base-uri 'self';")
+                );
+            })
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             // Cookie-based CSRF protection with readable XSRF-TOKEN for cookie-session SPA;
             // requests carrying a stateless Authorization: Bearer <token> header are exempt per OWASP JWT guidance
@@ -132,7 +143,8 @@ public class SecurityConfig {
                 // Public Webhooks
                 .requestMatchers(HttpMethod.POST, "/api/webhooks/**").permitAll()
 
-                // Public Authentication & Password Recovery & Staff Activation & Firebase Auth & Google Auth
+                // Public Authentication & Password Recovery & Staff Activation & Firebase Auth & Google Auth & CSRF Token
+                .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/google", "/api/auth/register", "/api/auth/verify-email", "/api/auth/resend-verification", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/firebase/session").permitAll()
                 .requestMatchers("/api/auth/staff-activation/**").permitAll()
 

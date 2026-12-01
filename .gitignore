@@ -3,17 +3,20 @@ node_modules/
 /.pnp
 .pnp.js
 
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*firebase-adminsdk*.json
+*service-account*.json
+
 # Production build outputs
 dist/
 dist-ssr/
+build/
 *.local
-
-# Environment variables & secrets
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
 
 # Logs
 npm-debug.log*
@@ -21,9 +24,14 @@ yarn-debug.log*
 yarn-error.log*
 *.log
 
-# Large archives and binaries
+# Large archives, backups, and design reference exports
 *.zip
 *.tar.gz
+*.bak
+*.bak2
+*.backup
+_backups_*/
+stitch_civicfix_ai_platform_design/
 
 # Editor directories and files
 .vscode/*

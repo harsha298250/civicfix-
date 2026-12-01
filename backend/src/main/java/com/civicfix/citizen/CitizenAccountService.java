@@ -228,14 +228,18 @@ public class CitizenAccountService {
 
         User saved = userRepository.save(user);
         if (auditService != null) {
+            String primaryRole = "CITIZEN";
+            if (saved.getRoles() != null && !saved.getRoles().isEmpty()) {
+                primaryRole = saved.getRoles().iterator().next().getName().name();
+            }
             auditService.logAction(
                     saved.getId(),
                     saved.getFullName(),
-                    "CITIZEN",
+                    primaryRole,
                     "UPDATE_PROFILE",
                     "USER",
                     saved.getId().toString(),
-                    "Updated resident profile location/contact details.",
+                    "Updated profile location/contact details.",
                     ipAddress,
                     "SUCCESS"
             );

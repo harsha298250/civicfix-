@@ -563,6 +563,7 @@ export const TamilNaduOverviewMap = ({
         <div className="flex items-center gap-1">
           <select
             value={selectedDistrict}
+            aria-label="Focus map on Tamil Nadu district"
             onChange={(e) => handleSelectDistrict(e.target.value)}
             className="px-2 py-0.5 rounded text-[11px] bg-slate-100 text-slate-700 font-medium border border-slate-200 focus:outline-none"
             title="Focus map on Tamil Nadu district"

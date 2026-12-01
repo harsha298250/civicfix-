@@ -143,4 +143,18 @@ public class AuthController {
         staffActivationService.activateStaff(request, clientIp);
         return ResponseEntity.ok(ApiResponse.success("Staff account activated successfully. Please log in with your new password.", null));
     }
+
+    @GetMapping("/csrf")
+    public ResponseEntity<ApiResponse<java.util.Map<String, String>>> getCsrfToken(HttpServletRequest request) {
+        org.springframework.security.web.csrf.CsrfToken csrfToken =
+                (org.springframework.security.web.csrf.CsrfToken) request.getAttribute(org.springframework.security.web.csrf.CsrfToken.class.getName());
+        java.util.Map<String, String> tokenMap = new java.util.HashMap<>();
+        if (csrfToken != null) {
+            tokenMap.put("token", csrfToken.getToken());
+            tokenMap.put("headerName", csrfToken.getHeaderName());
+            tokenMap.put("parameterName", csrfToken.getParameterName());
+            return ResponseEntity.ok(ApiResponse.success("CSRF token materialized successfully.", tokenMap));
+        }
+        return ResponseEntity.ok(ApiResponse.success("CSRF token not required.", tokenMap));
+    }
 }

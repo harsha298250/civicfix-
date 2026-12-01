@@ -36,6 +36,8 @@ public class ComplaintResponse {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private BigDecimal citizenConfirmedWidthCm;
     private String priority;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String citizenRequestedPriority;
     private String status;
     private String address;
     private String ward;
@@ -56,6 +58,18 @@ public class ComplaintResponse {
     private OffsetDateTime pendingConfirmationAt;
     private String confirmationSource;
     private Integer reopenCount;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer satisfactionRating;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String feedbackComments;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private OffsetDateTime feedbackSubmittedAt;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private OffsetDateTime lastReopenedAt;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String lastReopenedReason;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String lastReopenedByName;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 
@@ -259,6 +273,7 @@ public class ComplaintResponse {
         resp.setCitizenConfirmedLengthCm(c.getCitizenConfirmedLengthCm());
         resp.setCitizenConfirmedWidthCm(c.getCitizenConfirmedWidthCm());
         resp.setPriority(c.getPriority() != null ? c.getPriority().name() : null);
+        resp.setCitizenRequestedPriority(c.getCitizenRequestedPriority() != null ? c.getCitizenRequestedPriority().name() : null);
         resp.setStatus(c.getStatus().name());
         resp.setAddress(c.getAddress());
         resp.setWard(c.getWard());
@@ -270,6 +285,12 @@ public class ComplaintResponse {
         resp.setPendingConfirmationAt(c.getPendingConfirmationAt());
         resp.setConfirmationSource(c.getConfirmationSource());
         resp.setReopenCount(c.getReopenCount());
+        resp.setSatisfactionRating(c.getSatisfactionRating());
+        resp.setFeedbackComments(c.getFeedbackComments());
+        resp.setFeedbackSubmittedAt(c.getFeedbackSubmittedAt());
+        resp.setLastReopenedAt(c.getLastReopenedAt());
+        resp.setLastReopenedReason(c.getLastReopenedReason());
+        resp.setLastReopenedByName(c.getLastReopenedBy() != null ? c.getLastReopenedBy().getFullName() : null);
         resp.setCreatedAt(c.getCreatedAt());
         resp.setUpdatedAt(c.getUpdatedAt());
         resp.setDemo(c.isDemo());
@@ -750,5 +771,61 @@ public class ComplaintResponse {
 
     public void setVisionPromptVersion(String visionPromptVersion) {
         this.visionPromptVersion = visionPromptVersion;
+    }
+
+    public String getCitizenRequestedPriority() {
+        return citizenRequestedPriority;
+    }
+
+    public void setCitizenRequestedPriority(String citizenRequestedPriority) {
+        this.citizenRequestedPriority = citizenRequestedPriority;
+    }
+
+    public Integer getSatisfactionRating() {
+        return satisfactionRating;
+    }
+
+    public void setSatisfactionRating(Integer satisfactionRating) {
+        this.satisfactionRating = satisfactionRating;
+    }
+
+    public String getFeedbackComments() {
+        return feedbackComments;
+    }
+
+    public void setFeedbackComments(String feedbackComments) {
+        this.feedbackComments = feedbackComments;
+    }
+
+    public OffsetDateTime getFeedbackSubmittedAt() {
+        return feedbackSubmittedAt;
+    }
+
+    public void setFeedbackSubmittedAt(OffsetDateTime feedbackSubmittedAt) {
+        this.feedbackSubmittedAt = feedbackSubmittedAt;
+    }
+
+    public OffsetDateTime getLastReopenedAt() {
+        return lastReopenedAt;
+    }
+
+    public void setLastReopenedAt(OffsetDateTime lastReopenedAt) {
+        this.lastReopenedAt = lastReopenedAt;
+    }
+
+    public String getLastReopenedReason() {
+        return lastReopenedReason;
+    }
+
+    public void setLastReopenedReason(String lastReopenedReason) {
+        this.lastReopenedReason = lastReopenedReason;
+    }
+
+    public String getLastReopenedByName() {
+        return lastReopenedByName;
+    }
+
+    public void setLastReopenedByName(String lastReopenedByName) {
+        this.lastReopenedByName = lastReopenedByName;
     }
 }

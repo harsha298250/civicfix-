@@ -69,6 +69,9 @@ resend:
   from-email: ${RESEND_FROM_EMAIL:onboarding@resend.dev}
   api-url: ${RESEND_API_URL:https://api.resend.com/emails}
   timeout-ms: ${RESEND_TIMEOUT_MS:5000}
+  webhook:
+    signing-secret: ${RESEND_WEBHOOK_SIGNING_SECRET:}
+    allow-unverified-in-dev: ${RESEND_WEBHOOK_ALLOW_UNVERIFIED_IN_DEV:false}
 
 # Actuator configuration: restrict sensitive health/metrics
 management:
@@ -107,6 +110,29 @@ civicfix:
   mail:
     enabled: ${CIVICFIX_MAIL_ENABLED:false}
     from: ${CIVICFIX_MAIL_FROM:noreply@civicfix.org}
+  encryption:
+    active-key-id: ${CIVICFIX_ENCRYPTION_ACTIVE_KEY_ID:${CIVICFIX_OUTBOX_ENCRYPTION_ACTIVE_KEY_ID:${CIVICFIX_ACTIVE_KEY_ID:k1}}}
+    keys:
+      k1: ${CIVICFIX_ENCRYPTION_KEY_K1:${CIVICFIX_OUTBOX_AES_KEY:${CIVICFIX_OUTBOX_KEY_K1:}}}
+      k2: ${CIVICFIX_ENCRYPTION_KEY_K2:${CIVICFIX_OUTBOX_KEY_K2:}}
+    key-k1: ${CIVICFIX_ENCRYPTION_KEY_K1:${CIVICFIX_OUTBOX_AES_KEY:${CIVICFIX_OUTBOX_KEY_K1:}}}
+    key-k2: ${CIVICFIX_ENCRYPTION_KEY_K2:${CIVICFIX_OUTBOX_KEY_K2:}}
+    allow-legacy-decrypt: ${CIVICFIX_ENCRYPTION_ALLOW_LEGACY_DECRYPT:${CIVICFIX_OUTBOX_ALLOW_LEGACY_DECRYPT:${CIVICFIX_ALLOW_LEGACY_DECRYPT:false}}}
+  outbox:
+    scheduler:
+      enabled: ${CIVICFIX_OUTBOX_SCHEDULER_ENABLED:true}
+      interval-ms: ${CIVICFIX_OUTBOX_SCHEDULER_INTERVAL_MS:5000}
+    lease-duration-seconds: ${CIVICFIX_OUTBOX_LEASE_DURATION_SECONDS:300}
+    heartbeat-interval-seconds: ${CIVICFIX_OUTBOX_HEARTBEAT_INTERVAL_SECONDS:60}
+    batch-size: ${CIVICFIX_OUTBOX_BATCH_SIZE:25}
+    encryption:
+      active-key-id: ${CIVICFIX_ENCRYPTION_ACTIVE_KEY_ID:${CIVICFIX_OUTBOX_ENCRYPTION_ACTIVE_KEY_ID:${CIVICFIX_ACTIVE_KEY_ID:k1}}}
+      keys:
+        k1: ${CIVICFIX_ENCRYPTION_KEY_K1:${CIVICFIX_OUTBOX_AES_KEY:${CIVICFIX_OUTBOX_KEY_K1:}}}
+        k2: ${CIVICFIX_ENCRYPTION_KEY_K2:${CIVICFIX_OUTBOX_KEY_K2:}}
+      key-k1: ${CIVICFIX_ENCRYPTION_KEY_K1:${CIVICFIX_OUTBOX_AES_KEY:${CIVICFIX_OUTBOX_KEY_K1:}}}
+      key-k2: ${CIVICFIX_ENCRYPTION_KEY_K2:${CIVICFIX_OUTBOX_KEY_K2:}}
+      allow-legacy-decrypt: ${CIVICFIX_ENCRYPTION_ALLOW_LEGACY_DECRYPT:${CIVICFIX_OUTBOX_ALLOW_LEGACY_DECRYPT:${CIVICFIX_ALLOW_LEGACY_DECRYPT:false}}}
   receipt:
     hmac-secret: ${CIVICFIX_RECEIPT_HMAC_SECRET:civicfix_dev_receipt_hmac_secret_only}
   storage:

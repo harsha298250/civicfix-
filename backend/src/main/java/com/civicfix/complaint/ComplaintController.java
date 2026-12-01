@@ -216,6 +216,15 @@ public class ComplaintController {
         return ResponseEntity.ok(ApiResponse.success(history));
     }
 
+    @GetMapping("/{id}/recommended-workers")
+    @PreAuthorize("hasAnyRole('OFFICER', 'SUPERVISOR', 'ADMIN')")
+    public ResponseEntity<ApiResponse<List<WorkerRecommendationResponse>>> getRecommendedWorkers(
+            @PathVariable String id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        List<WorkerRecommendationResponse> recommendations = complaintService.getRecommendedWorkers(id, principal);
+        return ResponseEntity.ok(ApiResponse.success(recommendations));
+    }
+
     @PostMapping("/{id}/assign")
     @PreAuthorize("hasAnyRole('OFFICER', 'ADMIN')")
     public ResponseEntity<ApiResponse<ComplaintResponse>> assignWorker(
@@ -357,7 +366,7 @@ public class ComplaintController {
     }
 
     @PostMapping("/{id}/ai/adjudicate")
-    @PreAuthorize("hasAnyRole('OFFICER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OFFICER', 'SUPERVISOR', 'ADMIN')")
     public ResponseEntity<ApiResponse<ComplaintResponse>> adjudicateAiTriage(
             @PathVariable String id,
             @Valid @RequestBody AdjudicateTriageRequest request,
@@ -368,7 +377,7 @@ public class ComplaintController {
     }
 
     @GetMapping("/{id}/duplicates")
-    @PreAuthorize("hasAnyRole('OFFICER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('OFFICER', 'SUPERVISOR', 'ADMIN')")
     public ResponseEntity<ApiResponse<List<DuplicateCandidate>>> getDuplicateCandidates(
             @PathVariable String id,
             @AuthenticationPrincipal UserPrincipal principal) {
@@ -469,6 +478,28 @@ public class ComplaintController {
         RejectResolutionRequest request = new RejectResolutionRequest(reason, version);
         ComplaintResponse response = complaintService.rejectResolution(id, request, photo, principal, httpRequest.getRemoteAddr());
         return ResponseEntity.ok(ApiResponse.success("Resolution rejected. Complaint has been reopened and escalated.", response));
+    }
+
+    @PatchMapping("/{id}/priority")
+    @PreAuthorize("hasAnyRole('OFFICER', 'SUPERVISOR', 'ADMIN')")
+    public ResponseEntity<ApiResponse<ComplaintResponse>> updatePriority(
+            @PathVariable String id,
+            @Valid @RequestBody UpdatePriorityRequest request,
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        ComplaintResponse response = complaintService.updatePriority(id, request, principal, httpRequest.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.success("Municipal priority updated successfully.", response));
+    }
+
+    @PostMapping("/{id}/feedback")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<ComplaintResponse>> submitFeedback(
+            @PathVariable String id,
+            @Valid @RequestBody SubmitFeedbackRequest request,
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        ComplaintResponse response = complaintService.submitFeedback(id, request, principal, httpRequest.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.success("Feedback submitted successfully. Thank you for your review.", response));
     }
 
     @DeleteMapping("/{id}")

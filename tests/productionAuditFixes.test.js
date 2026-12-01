@@ -182,6 +182,8 @@ describe('Production Audit Fixes Regression Suite', () => {
     assert.ok(healthCtrl.includes('"aiVision"'));
 
     const appCtx = readSrc('src/context/AppContext.jsx');
-    assert.ok(appCtx.includes("import('../services/firebaseAuth')"));
+    assert.ok(appCtx.includes("from '../services/firebaseAuth'"));
+    const viteCfg = readSrc('vite.config.js');
+    assert.ok(viteCfg.includes("'vendor-firebase'"));
   });
 });

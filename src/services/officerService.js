@@ -13,7 +13,9 @@ export const VERIFIED_FIELD_WORKERS = [
     department: 'SDOT Rapid Asphalt Maintenance',
     unit: 'Unit 4 - SDOT Road Crew',
     status: 'ACTIVE',
-    trustScore: 96
+    trustScore: 96,
+    activeOrdersCount: 2,
+    overdueOrdersCount: 0
   },
   {
     id: '00000000-0000-0000-0000-000000000005',
@@ -25,7 +27,9 @@ export const VERIFIED_FIELD_WORKERS = [
     department: 'Sanitation & Pipeline Emergency',
     unit: 'Water & Sewerage Div 3',
     status: 'ACTIVE',
-    trustScore: 94
+    trustScore: 94,
+    activeOrdersCount: 1,
+    overdueOrdersCount: 0
   }
 ];
 

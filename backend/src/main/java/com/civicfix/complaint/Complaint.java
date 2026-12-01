@@ -60,6 +60,10 @@ public class Complaint {
     private ComplaintPriority priority = ComplaintPriority.MEDIUM;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "citizen_requested_priority", length = 20)
+    private ComplaintPriority citizenRequestedPriority;
+
+    @Enumerated(EnumType.STRING)
     @Column(length = 50, nullable = false)
     private ComplaintStatus status = ComplaintStatus.SUBMITTED;
 
@@ -85,14 +89,17 @@ public class Complaint {
 
     @OneToMany(mappedBy = "complaint", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("createdAt ASC")
+    @org.hibernate.annotations.BatchSize(size = 25)
     private List<ComplaintStatusHistory> statusHistory = new ArrayList<>();
 
     @OneToMany(mappedBy = "complaint", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("createdAt DESC")
+    @org.hibernate.annotations.BatchSize(size = 25)
     private List<ResolutionEvidence> evidenceList = new ArrayList<>();
 
     @OneToMany(mappedBy = "complaint", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("createdAt ASC")
+    @org.hibernate.annotations.BatchSize(size = 25)
     private List<ComplaintPhoto> photos = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -154,6 +161,25 @@ public class Complaint {
 
     @Column(name = "reopen_count", nullable = false)
     private Integer reopenCount = 0;
+
+    @Column(name = "satisfaction_rating")
+    private Integer satisfactionRating;
+
+    @Column(name = "feedback_comments", columnDefinition = "TEXT")
+    private String feedbackComments;
+
+    @Column(name = "feedback_submitted_at")
+    private OffsetDateTime feedbackSubmittedAt;
+
+    @Column(name = "last_reopened_at")
+    private OffsetDateTime lastReopenedAt;
+
+    @Column(name = "last_reopened_reason", columnDefinition = "TEXT")
+    private String lastReopenedReason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "last_reopened_by_user_id")
+    private User lastReopenedBy;
 
     @Column(name = "vision_consent", nullable = false)
     private boolean visionConsent = false;
@@ -713,5 +739,61 @@ public class Complaint {
 
     public void setVisionPromptVersion(String visionPromptVersion) {
         this.visionPromptVersion = visionPromptVersion != null ? visionPromptVersion : "v1.1.0";
+    }
+
+    public ComplaintPriority getCitizenRequestedPriority() {
+        return citizenRequestedPriority;
+    }
+
+    public void setCitizenRequestedPriority(ComplaintPriority citizenRequestedPriority) {
+        this.citizenRequestedPriority = citizenRequestedPriority;
+    }
+
+    public Integer getSatisfactionRating() {
+        return satisfactionRating;
+    }
+
+    public void setSatisfactionRating(Integer satisfactionRating) {
+        this.satisfactionRating = satisfactionRating;
+    }
+
+    public String getFeedbackComments() {
+        return feedbackComments;
+    }
+
+    public void setFeedbackComments(String feedbackComments) {
+        this.feedbackComments = feedbackComments;
+    }
+
+    public OffsetDateTime getFeedbackSubmittedAt() {
+        return feedbackSubmittedAt;
+    }
+
+    public void setFeedbackSubmittedAt(OffsetDateTime feedbackSubmittedAt) {
+        this.feedbackSubmittedAt = feedbackSubmittedAt;
+    }
+
+    public OffsetDateTime getLastReopenedAt() {
+        return lastReopenedAt;
+    }
+
+    public void setLastReopenedAt(OffsetDateTime lastReopenedAt) {
+        this.lastReopenedAt = lastReopenedAt;
+    }
+
+    public String getLastReopenedReason() {
+        return lastReopenedReason;
+    }
+
+    public void setLastReopenedReason(String lastReopenedReason) {
+        this.lastReopenedReason = lastReopenedReason;
+    }
+
+    public User getLastReopenedBy() {
+        return lastReopenedBy;
+    }
+
+    public void setLastReopenedBy(User lastReopenedBy) {
+        this.lastReopenedBy = lastReopenedBy;
     }
 }

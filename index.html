@@ -12,18 +12,7 @@
     <link rel="preload" as="font" type="font/woff2" href="/fonts/kJEhBvYX7BgnkSrUwT8OhrdQw4oELdPIeeII9v6oFsI.woff2" crossorigin />
     <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
     <link rel="stylesheet" href="/fonts/fonts.css" />
-    <script>
-      (function () {
-        try {
-          var t = localStorage.getItem('civicfix_theme');
-          var dark = t === 'dark' || ((!t || t === 'system') && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          if (dark) {
-            document.documentElement.classList.add('dark');
-            document.documentElement.style.colorScheme = 'dark';
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body class="bg-surface font-sans text-body-md text-on-surface antialiased">
     <div id="root"></div>

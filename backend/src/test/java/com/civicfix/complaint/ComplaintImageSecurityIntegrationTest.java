@@ -18,6 +18,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -37,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Transactional
 @DisplayName("Complaint Image Storage Security & RBAC Integration Tests")
 class ComplaintImageSecurityIntegrationTest {
 
@@ -48,6 +50,12 @@ class ComplaintImageSecurityIntegrationTest {
 
     @Autowired
     private com.civicfix.user.UserRepository userRepository;
+
+    @Autowired
+    private com.civicfix.user.RoleRepository roleRepository;
+
+    @Autowired
+    private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
     @Autowired
     private ComplaintPhotoRepository complaintPhotoRepository;
@@ -73,6 +81,8 @@ class ComplaintImageSecurityIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+
         // 1. Citizen 1 (Alex Morgan)
         citizen1Session = loginAs("alex.m@citizen.org", "CivicSecure#2026!");
 
@@ -80,26 +90,19 @@ class ComplaintImageSecurityIntegrationTest {
         adminSession = loginAs("priya.sharma@admin.metro.gov", "CivicSecure#2026!");
         officerSession = loginAs("elena.vance@metro.gov", "CivicSecure#2026!");
 
-        // 3. Register and login Citizen 2 (unauthorized other citizen)
+        // 3. Create and login Citizen 2 (unauthorized other citizen)
         String rand = UUID.randomUUID().toString().substring(0, 8);
         String citizen2Email = "citizen2." + rand + "@citizen.org";
-        RegisterCitizenRequest regReq = new RegisterCitizenRequest();
-        regReq.setName("Second Citizen");
-        regReq.setEmail(citizen2Email);
-        regReq.setPassword("CivicSecure#2026!");
-        regReq.setPhone("+91 97" + (10000000 + (int)(Math.random() * 89999999)));
-
-        mockMvc.perform(post("/api/auth/register")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(regReq)))
-                .andExpect(status().isCreated());
-
-        userRepository.findByEmailIgnoreCase(citizen2Email).ifPresent(u -> {
-            u.setAccountStatus("ACTIVE");
-            u.setEmailVerified(true);
-            userRepository.save(u);
-        });
+        com.civicfix.user.Role citizenRole = roleRepository.findByName(com.civicfix.user.RoleName.CITIZEN)
+                .orElseThrow(() -> new IllegalStateException("CITIZEN role not found"));
+        com.civicfix.user.User citizen2 = new com.civicfix.user.User();
+        citizen2.setFullName("Second Citizen");
+        citizen2.setEmail(citizen2Email);
+        citizen2.setPasswordHash(passwordEncoder.encode("CivicSecure#2026!"));
+        citizen2.setAccountStatus("ACTIVE");
+        citizen2.setEmailVerified(true);
+        citizen2.setRoles(new java.util.HashSet<>(java.util.Set.of(citizenRole)));
+        userRepository.save(citizen2);
 
         citizen2Session = loginAs(citizen2Email, "CivicSecure#2026!");
 

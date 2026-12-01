@@ -1,10 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { authService, isDemoModeEnabled } from '../services/authService';
 import { complaintService } from '../services/complaintService';
 import { notificationService } from '../services/notificationService';
+import { firebaseAuthService } from '../services/firebaseAuth';
 import apiClient from '../services/apiClient';
 
-// One-time cleanup of obsolete mock localStorage keys from prior versions
 try {
   localStorage.removeItem('civicfix_users_v1');
   localStorage.removeItem('civicfix_audit_v1');
@@ -17,6 +17,7 @@ const AppContext = createContext();
 
 export const AppProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(() => authService.getCurrentUser());
+  const [sessionLoading, setSessionLoading] = useState(() => !authService.getCurrentUser());
   const [serverUnreachable, setServerUnreachable] = useState(false);
   const [complaints, setComplaints] = useState([]);
   const [complaintsError, setComplaintsError] = useState(null);
@@ -100,17 +101,18 @@ export const AppProvider = ({ children }) => {
       .catch((err) => {
         setCurrentUser(null);
         setServerUnreachable(true);
+      })
+      .finally(() => {
+        if (active) setSessionLoading(false);
       });
 
-    // Synchronize Firebase Auth lifecycle state lazily so public LandingPage doesn't block on vendor-firebase
+    // Synchronize Firebase Auth lifecycle state
     let unsubscribeFirebase = null;
     let active = true;
-    import('../services/firebaseAuth')
-      .then(({ firebaseAuthService }) => {
-        if (!active || !firebaseAuthService || typeof firebaseAuthService.onAuthStateChange !== 'function') {
-          return;
-        }
+    try {
+      if (firebaseAuthService && typeof firebaseAuthService.onAuthStateChange === 'function') {
         unsubscribeFirebase = firebaseAuthService.onAuthStateChange(async (firebaseUser) => {
+          if (!active) return;
           if (!firebaseUser) {
             const current = authService.getCurrentUser();
             if (current && current.authSource && current.authSource.includes('FIREBASE')) {
@@ -122,13 +124,13 @@ export const AppProvider = ({ children }) => {
             if (!current) {
               try {
                 const liveUser = await authService.checkSession();
-                if (liveUser) setCurrentUser(liveUser);
+                if (liveUser && active) setCurrentUser(liveUser);
               } catch (e) {}
             }
           }
         });
-      })
-      .catch(() => {});
+      }
+    } catch (e) {}
 
     return () => {
       active = false;
@@ -270,52 +272,67 @@ export const AppProvider = ({ children }) => {
   };
 
   // Data isolation helper: Returns ONLY complaints belonging to the specified citizen
-  const getCitizenComplaints = (targetUser = currentUser) => {
+  const getCitizenComplaints = useCallback((targetUser = currentUser) => {
     if (!targetUser) return [];
     return complaints.filter(c => {
       const matchId = targetUser.id && c.citizen?.id === targetUser.id;
       const matchEmail = targetUser.email && c.citizen?.email?.toLowerCase() === targetUser.email.toLowerCase();
       return matchId || matchEmail;
     });
-  };
+  }, [complaints, currentUser]);
 
   // Authorization check: Verifies if a given complaint is owned by the current citizen
-  const isComplaintOwner = (complaint, user = currentUser) => {
+  const isComplaintOwner = useCallback((complaint, user = currentUser) => {
     if (!complaint || !user) return false;
     const matchId = user.id && complaint.citizen?.id === user.id;
     const matchEmail = user.email && complaint.citizen?.email?.toLowerCase() === user.email.toLowerCase();
     return Boolean(matchId || matchEmail);
-  };
+  }, [currentUser]);
+
+  const contextValue = useMemo(() => ({
+    currentUser,
+    currentPersona: currentUser, // alias for consistency
+    sessionLoading,
+    setCurrentUser,
+    serverUnreachable,
+    setServerUnreachable,
+    switchRole,
+    complaints,
+    complaintsError,
+    refreshComplaints,
+    getCitizenComplaints,
+    isComplaintOwner,
+    notifications,
+    unreadCount,
+    notificationsLoading,
+    notificationsPagination,
+    refreshNotifications,
+    refreshUnreadCount,
+    markNotificationRead,
+    markAllNotificationsRead,
+    loading,
+    toast,
+    showToast,
+    logout,
+    resetAllData
+  }), [
+    currentUser,
+    sessionLoading,
+    serverUnreachable,
+    complaints,
+    complaintsError,
+    notifications,
+    unreadCount,
+    notificationsLoading,
+    notificationsPagination,
+    loading,
+    toast,
+    getCitizenComplaints,
+    isComplaintOwner
+  ]);
 
   return (
-    <AppContext.Provider
-      value={{
-        currentUser,
-        currentPersona: currentUser, // alias for consistency
-        setCurrentUser,
-        serverUnreachable,
-        setServerUnreachable,
-        switchRole,
-        complaints,
-        complaintsError,
-        refreshComplaints,
-        getCitizenComplaints,
-        isComplaintOwner,
-        notifications,
-        unreadCount,
-        notificationsLoading,
-        notificationsPagination,
-        refreshNotifications,
-        refreshUnreadCount,
-        markNotificationRead,
-        markAllNotificationsRead,
-        loading,
-        toast,
-        showToast,
-        logout,
-        resetAllData
-      }}
-    >
+    <AppContext.Provider value={contextValue}>
       {children}
     </AppContext.Provider>
   );

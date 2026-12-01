@@ -113,7 +113,7 @@ export const LandingPage = () => {
                 </span>
                 <span className="font-code text-xs text-on-surface-variant font-semibold">#CF-2026-00124</span>
               </div>
-              <h4 className="font-title text-sm text-on-surface font-bold">{t('landing.sampleTitle')}</h4>
+              <h2 className="font-title text-sm text-on-surface font-bold">{t('landing.sampleTitle')}</h2>
               <p className="font-body-sm text-xs text-on-surface-variant flex items-center gap-1 mt-1">
                 <span className="material-symbols-outlined text-[15px] text-tertiary">location_on</span>
                 {t('landing.sampleLoc')}
@@ -130,7 +130,7 @@ export const LandingPage = () => {
                 </div>
                 <Link
                   to="/citizen/complaints/CF-2026-00124"
-                  className="text-primary-container font-semibold hover:underline flex items-center gap-0.5"
+                  className="text-primary font-semibold hover:underline flex items-center gap-0.5"
                 >
                   <span>{t('landing.track')}</span>
                   <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
@@ -224,7 +224,7 @@ export const LandingPage = () => {
             </div>
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 text-primary-container font-semibold hover:underline text-sm"
+              className="inline-flex items-center gap-1.5 text-primary font-semibold hover:underline text-sm"
             >
               <span>{t('landing.exploreAll4Workspaces')}</span>
               <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
@@ -281,7 +281,7 @@ export const LandingPage = () => {
                 <div className="mt-6 pt-4 border-t border-outline-variant/30">
                   <Link
                     to={card.path}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary-container hover:text-primary transition-colors"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline transition-colors"
                   >
                     <span>{t('landing.launchWorkspace')}</span>
                     <span className="material-symbols-outlined text-[14px]">arrow_forward</span>

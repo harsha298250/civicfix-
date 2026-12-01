@@ -1,8 +1,14 @@
 package com.civicfix.gis;
 
 import com.civicfix.common.util.GeoUtils;
+import com.civicfix.complaint.Complaint;
+import com.civicfix.complaint.ComplaintPriority;
+import com.civicfix.complaint.ComplaintRepository;
+import com.civicfix.complaint.ComplaintStatus;
+import com.civicfix.gis.dto.HotspotClusterResponse;
 import com.civicfix.gis.dto.ReverseGeocodeResponse;
 import com.civicfix.gis.dto.WardValidationResult;
+import com.civicfix.security.UserPrincipal;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -13,13 +19,17 @@ import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * GisService — OpenStreetMap Nominatim Compliant Geocoding Service
@@ -54,6 +65,8 @@ public class GisService {
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
+    private ComplaintRepository complaintRepository;
+
     public static final int MAX_CACHE_ENTRIES = 5000;
     private final Map<String, ReverseGeocodeResponse> cache = Collections.synchronizedMap(
             new java.util.LinkedHashMap<String, ReverseGeocodeResponse>(128, 0.75f, true) {
@@ -78,12 +91,29 @@ public class GisService {
     @Autowired
     public GisService(
             ObjectMapper objectMapper,
+            ComplaintRepository complaintRepository,
             @Value("${civicfix.rate-limit.nominatim.enabled:${civicfix.gis.nominatim.enabled:true}}") boolean rateLimiterEnabled,
             @Value("${civicfix.rate-limit.nominatim.min-interval-ms:${civicfix.gis.nominatim.min-interval-ms:1000}}") long minIntervalMs,
             @Value("${civicfix.rate-limit.nominatim.max-wait-ms:${civicfix.gis.nominatim.max-wait-ms:5000}}") long maxWaitMs,
             @Value("${civicfix.rate-limit.nominatim.cooldown-ms:${civicfix.gis.nominatim.cooldown-ms:10000}}") long cooldownMs) {
         this(objectMapper,
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build(),
+                complaintRepository,
+                rateLimiterEnabled,
+                minIntervalMs,
+                maxWaitMs,
+                cooldownMs);
+    }
+
+    public GisService(
+            ObjectMapper objectMapper,
+            @Value("${civicfix.rate-limit.nominatim.enabled:${civicfix.gis.nominatim.enabled:true}}") boolean rateLimiterEnabled,
+            @Value("${civicfix.rate-limit.nominatim.min-interval-ms:${civicfix.gis.nominatim.min-interval-ms:1000}}") long minIntervalMs,
+            @Value("${civicfix.rate-limit.nominatim.max-wait-ms:${civicfix.gis.nominatim.max-wait-ms:5000}}") long maxWaitMs,
+            @Value("${civicfix.rate-limit.nominatim.cooldown-ms:${civicfix.gis.nominatim.cooldown-ms:10000}}") long cooldownMs) {
+        this(objectMapper,
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build(),
+                null,
                 rateLimiterEnabled,
                 minIntervalMs,
                 maxWaitMs,
@@ -101,8 +131,20 @@ public class GisService {
             long minIntervalMs,
             long maxWaitMs,
             long cooldownMs) {
+        this(objectMapper, httpClient, null, rateLimiterEnabled, minIntervalMs, maxWaitMs, cooldownMs);
+    }
+
+    public GisService(
+            ObjectMapper objectMapper,
+            HttpClient httpClient,
+            ComplaintRepository complaintRepository,
+            boolean rateLimiterEnabled,
+            long minIntervalMs,
+            long maxWaitMs,
+            long cooldownMs) {
         this.objectMapper = objectMapper;
         this.httpClient = httpClient;
+        this.complaintRepository = complaintRepository;
         this.rateLimiterEnabled = rateLimiterEnabled;
         this.minIntervalMs = minIntervalMs;
         this.maxWaitMs = maxWaitMs;
@@ -660,5 +702,174 @@ public class GisService {
 
     public int getCacheSize() {
         return cache.size();
+    }
+
+    public void setComplaintRepository(ComplaintRepository complaintRepository) {
+        this.complaintRepository = complaintRepository;
+    }
+
+    /**
+     * Stage C: Aggregates active complaints into hotspot clusters using spatial density grid cells (~400m).
+     * Enforces k-anonymity (>= 3 complaints per cluster) for unauthenticated / citizen callers.
+     * Calculates category distributions, priority breakdowns, and weighted severity scores.
+     */
+    public List<HotspotClusterResponse> getHotspotClusters(
+            BigDecimal minLat, BigDecimal maxLat,
+            BigDecimal minLng, BigDecimal maxLng,
+            Integer days, String category, Integer limit,
+            UserPrincipal principal) {
+
+        if (complaintRepository == null) {
+            log.warn("ComplaintRepository is not configured in GisService, returning empty hotspot list.");
+            return Collections.emptyList();
+        }
+
+        // 1. Sanitize & default parameters
+        BigDecimal bMinLat = (minLat != null) ? minLat : BigDecimal.valueOf(8.0);
+        BigDecimal bMaxLat = (maxLat != null) ? maxLat : BigDecimal.valueOf(14.0);
+        BigDecimal bMinLng = (minLng != null) ? minLng : BigDecimal.valueOf(76.0);
+        BigDecimal bMaxLng = (maxLng != null) ? maxLng : BigDecimal.valueOf(81.0);
+
+        // Enforce valid coordinate ordering
+        if (bMinLat.compareTo(bMaxLat) > 0) {
+            BigDecimal temp = bMinLat;
+            bMinLat = bMaxLat;
+            bMaxLat = temp;
+        }
+        if (bMinLng.compareTo(bMaxLng) > 0) {
+            BigDecimal temp = bMinLng;
+            bMinLng = bMaxLng;
+            bMaxLng = temp;
+        }
+
+        int queryDays = (days != null && days > 0 && days <= 365) ? days : 30;
+        int maxLimit = (limit != null && limit > 0) ? Math.min(limit, 200) : 50;
+        OffsetDateTime cutoffDate = OffsetDateTime.now().minusDays(queryDays);
+
+        // Determine if caller is staff (OFFICER, SUPERVISOR, ADMIN)
+        boolean isStaff = principal != null && principal.getAuthorities().stream().anyMatch(a -> {
+            String role = a.getAuthority();
+            return "ROLE_OFFICER".equals(role) || "ROLE_SUPERVISOR".equals(role) || "ROLE_ADMIN".equals(role);
+        });
+
+        // 2. Fetch active complaints within spatial bounds
+        List<ComplaintStatus> activeStatuses = List.of(
+                ComplaintStatus.SUBMITTED,
+                ComplaintStatus.UNDER_REVIEW,
+                ComplaintStatus.ASSIGNED,
+                ComplaintStatus.IN_PROGRESS,
+                ComplaintStatus.REWORK_REQUESTED,
+                ComplaintStatus.REOPENED
+        );
+
+        List<Complaint> complaints = complaintRepository.findActiveComplaintsInSpatialBounds(
+                activeStatuses, bMinLat, bMaxLat, bMinLng, bMaxLng, cutoffDate
+        );
+
+        if (complaints == null || complaints.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // Filter by category if requested
+        if (category != null && !category.trim().isEmpty()) {
+            String catUpper = category.trim().toUpperCase();
+            complaints = complaints.stream()
+                    .filter(c -> c.getCategory() != null && catUpper.equalsIgnoreCase(c.getCategory().trim()))
+                    .collect(Collectors.toList());
+        }
+
+        // 3. Grid-based spatial clustering (~400m cell size: 0.0035 degrees lat/lng)
+        double cellSize = 0.0035;
+        Map<String, List<Complaint>> gridClusters = new HashMap<>();
+
+        for (Complaint c : complaints) {
+            if (c.getLatitude() == null || c.getLongitude() == null) continue;
+            double lat = c.getLatitude().doubleValue();
+            double lng = c.getLongitude().doubleValue();
+
+            long gridX = Math.round(lat / cellSize);
+            long gridY = Math.round(lng / cellSize);
+            String gridKey = gridX + ":" + gridY;
+
+            gridClusters.computeIfAbsent(gridKey, k -> new ArrayList<>()).add(c);
+        }
+
+        // 4. Transform into HotspotClusterResponse
+        List<HotspotClusterResponse> result = new ArrayList<>();
+
+        for (Map.Entry<String, List<Complaint>> entry : gridClusters.entrySet()) {
+            List<Complaint> clusterComplaints = entry.getValue();
+            int count = clusterComplaints.size();
+
+            // Enforce k-anonymity (>= 5 complaints) for non-staff / public callers
+            if (!isStaff && count < 5) {
+                continue;
+            }
+
+            double sumLat = 0.0;
+            double sumLng = 0.0;
+            Map<String, Integer> catDist = new LinkedHashMap<>();
+            Map<String, Integer> prioDist = new LinkedHashMap<>();
+            int criticalCount = 0;
+            int highCount = 0;
+            String predominantWard = null;
+            Map<String, Integer> wardCounts = new HashMap<>();
+
+            for (Complaint c : clusterComplaints) {
+                sumLat += c.getLatitude().doubleValue();
+                sumLng += c.getLongitude().doubleValue();
+
+                String cat = (c.getCategory() != null && !c.getCategory().trim().isEmpty()) ? c.getCategory().trim().toUpperCase() : "GENERAL";
+                catDist.put(cat, catDist.getOrDefault(cat, 0) + 1);
+
+                String prio = (c.getPriority() != null) ? c.getPriority().name() : "MEDIUM";
+                prioDist.put(prio, prioDist.getOrDefault(prio, 0) + 1);
+
+                if ("CRITICAL".equalsIgnoreCase(prio)) {
+                    criticalCount++;
+                } else if ("HIGH".equalsIgnoreCase(prio)) {
+                    highCount++;
+                }
+
+                if (c.getWard() != null && !c.getWard().trim().isEmpty()) {
+                    wardCounts.put(c.getWard().trim(), wardCounts.getOrDefault(c.getWard().trim(), 0) + 1);
+                }
+            }
+
+            if (!wardCounts.isEmpty()) {
+                predominantWard = Collections.max(wardCounts.entrySet(), Map.Entry.comparingByValue()).getKey();
+            }
+
+            BigDecimal centerLat = BigDecimal.valueOf(sumLat / count).setScale(5, RoundingMode.HALF_UP);
+            BigDecimal centerLng = BigDecimal.valueOf(sumLng / count).setScale(5, RoundingMode.HALF_UP);
+
+            // Compute severity score: base volume (1.0 each) + critical bonus (+3.0) + high bonus (+1.5)
+            double severityScore = (count * 1.0) + (criticalCount * 3.0) + (highCount * 1.5);
+            severityScore = Math.round(severityScore * 100.0) / 100.0;
+
+            HotspotClusterResponse response = new HotspotClusterResponse(
+                    "cluster-" + entry.getKey(),
+                    centerLat,
+                    centerLng,
+                    predominantWard,
+                    count,
+                    severityScore,
+                    catDist,
+                    prioDist,
+                    criticalCount,
+                    highCount
+            );
+            result.add(response);
+        }
+
+        // 5. Sort by severity score descending, then count descending, and limit
+        return result.stream()
+                .sorted((a, b) -> {
+                    int cmp = Double.compare(b.getSeverityScore(), a.getSeverityScore());
+                    if (cmp != 0) return cmp;
+                    return Integer.compare(b.getComplaintCount(), a.getComplaintCount());
+                })
+                .limit(maxLimit)
+                .collect(Collectors.toList());
     }
 }

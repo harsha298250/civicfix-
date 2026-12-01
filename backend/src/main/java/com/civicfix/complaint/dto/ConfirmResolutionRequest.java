@@ -4,12 +4,21 @@ public class ConfirmResolutionRequest {
 
     private Long version;
     private String notes;
+    private Integer satisfactionRating;
+    private String feedbackComments;
 
     public ConfirmResolutionRequest() {}
 
     public ConfirmResolutionRequest(Long version, String notes) {
         this.version = version;
         this.notes = notes;
+    }
+
+    public ConfirmResolutionRequest(Long version, String notes, Integer satisfactionRating, String feedbackComments) {
+        this.version = version;
+        this.notes = notes;
+        this.satisfactionRating = satisfactionRating;
+        this.feedbackComments = feedbackComments;
     }
 
     public Long getVersion() {
@@ -26,6 +35,22 @@ public class ConfirmResolutionRequest {
 
     public void setNotes(String notes) {
         this.notes = notes;
+    }
+
+    public Integer getSatisfactionRating() {
+        return satisfactionRating;
+    }
+
+    public void setSatisfactionRating(Integer satisfactionRating) {
+        this.satisfactionRating = satisfactionRating;
+    }
+
+    public String getFeedbackComments() {
+        return feedbackComments;
+    }
+
+    public void setFeedbackComments(String feedbackComments) {
+        this.feedbackComments = feedbackComments;
     }
 }
 

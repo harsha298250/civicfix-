@@ -287,13 +287,13 @@ export const OfficerDashboard = () => {
 
                 <div className="space-y-3 text-xs">
                   <div className="p-3 rounded-xl bg-surface-container-low flex justify-between items-center">
-                    <span className="text-tertiary">{t('citizenDashboard.meanTriageLatency')}:</span>
+                    <span className="text-tertiary">{t('citizenDashboard.meanTriageLatency')}</span>
                     <span className="font-display font-bold text-primary">
                       {summary?.averageResolutionHours != null ? `${summary.averageResolutionHours} hrs` : 'N/A'}
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-surface-container-low flex justify-between items-center">
-                    <span className="text-tertiary">{t('citizenDashboard.inspectionPrecision')}:</span>
+                    <span className="text-tertiary">{t('citizenDashboard.inspectionPrecision')}</span>
                     <span className="font-display font-bold text-secondary">
                       {summary?.reworkRate != null ? `${(100 - summary.reworkRate).toFixed(1)}%` : '100%'}
                     </span>
@@ -305,7 +305,7 @@ export const OfficerDashboard = () => {
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-surface-container-low flex justify-between items-center">
-                    <span className="text-tertiary">{t('citizenDashboard.duplicateDetection')}:</span>
+                    <span className="text-tertiary">{t('citizenDashboard.duplicateDetection')}</span>
                     <span className="font-code font-bold text-on-surface">
                       {summary?.duplicatesLinked ?? 0}
                     </span>

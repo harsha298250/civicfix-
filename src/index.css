@@ -76,11 +76,36 @@ html.dark .bg-slate-50 {
 html.dark .bg-slate-100 {
   background-color: #1d2a42 !important;
 }
+html.dark .bg-slate-200 {
+  background-color: #24334d !important;
+}
 html.dark .text-\[\#18232F\] {
   color: #e8eef7 !important;
 }
 html.dark .text-\[\#667384\] {
   color: #a8b7cc !important;
+}
+html.dark .text-\[\#137A70\] {
+  color: #5eead4 !important;
+}
+html.dark .text-primary,
+html.dark .text-primary-container {
+  color: #5eead4;
+}
+html.dark .text-secondary {
+  color: #a5b4fc;
+}
+html.dark .text-slate-600,
+html.dark .text-slate-700 {
+  color: #cbd5e1;
+}
+html.dark .text-emerald-600,
+html.dark .text-emerald-700 {
+  color: #34d399;
+}
+html.dark .text-amber-600,
+html.dark .text-amber-700 {
+  color: #fbbf24;
 }
 html.dark .border-\[\#E2E7ED\] {
   border-color: #2c3e59 !important;

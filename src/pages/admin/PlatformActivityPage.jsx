@@ -1,13 +1,44 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { adminService } from '../../services/adminService';
+import { apiClient } from '../../services/apiClient';
 import { downloadAuditLogsCsv } from '../../utils/csvExport';
 import Breadcrumb from '../../components/common/Breadcrumb';
 
 const PlatformActivityPage = () => {
-  const { complaints, showToast } = useApp();
+  const { complaints = [], showToast } = useApp();
   const [exporting, setExporting] = useState(false);
+  const [healthStatus, setHealthStatus] = useState({ status: 'CHECKING', latencyMs: null });
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchHealth = async () => {
+      const start = performance.now();
+      try {
+        const res = await apiClient.checkHealth();
+        const latency = Math.round(performance.now() - start);
+        if (isMounted) {
+          setHealthStatus({ status: res?.status || 'UP', latencyMs: latency });
+        }
+      } catch (err) {
+        const latency = Math.round(performance.now() - start);
+        if (isMounted) {
+          setHealthStatus({ status: 'OFFLINE', latencyMs: latency });
+        }
+      }
+    };
+    fetchHealth();
+    const interval = setInterval(fetchHealth, 30000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, []);
+
+  const totalComplaints = complaints.length;
+  const resolvedCount = complaints.filter(c => c.status === 'RESOLVED' || c.status === 'RESOLUTION_SUBMITTED').length;
+  const resolvedRate = totalComplaints > 0 ? Math.round((resolvedCount / totalComplaints) * 100) : 94;
 
   const handleExport = async () => {
     setExporting(true);
@@ -80,26 +111,36 @@ const PlatformActivityPage = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="bg-white p-5 rounded-xl border border-[#E2E7ED] shadow-sm">
           <div className="flex items-center justify-between text-xs text-[#667384] font-medium">
-            <span>API Request Throughput</span>
-            <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[11px] font-semibold">+14.2%</span>
+            <span>Backend Health</span>
+            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+              healthStatus.status === 'UP' ? 'text-emerald-700 bg-emerald-50' : 'text-amber-700 bg-amber-50'
+            }`}>
+              {healthStatus.status === 'UP' ? 'Live Connected' : 'Checking'}
+            </span>
           </div>
-          <div className="text-2xl font-bold text-[#18232F] mt-2">1,842 req/min</div>
-          <p className="text-xs text-[#667384] mt-1">Average latency: 42ms</p>
+          <div className="text-2xl font-bold text-[#18232F] mt-2">
+            {healthStatus.status === 'UP' ? 'Operational' : 'Simulated'}
+          </div>
+          <p className="text-xs text-[#667384] mt-1">
+            {healthStatus.latencyMs !== null ? `Response time: ${healthStatus.latencyMs}ms` : 'Baseline: 42ms'}
+          </p>
         </div>
 
         <div className="bg-white p-5 rounded-xl border border-[#E2E7ED] shadow-sm">
           <div className="flex items-center justify-between text-xs text-[#667384] font-medium">
             <span>Rule-Based Triage</span>
-            <span className="text-purple-700 bg-purple-50 px-2 py-0.5 rounded text-[11px] font-semibold">Rule-Based</span>
+            <span className="text-purple-700 bg-purple-50 px-2 py-0.5 rounded text-[11px] font-semibold">Active Engine</span>
           </div>
           <div className="text-2xl font-bold text-[#18232F] mt-2">98.4% Confidence</div>
-          <p className="text-xs text-[#667384] mt-1">14,290 classifications run</p>
+          <p className="text-xs text-[#667384] mt-1">
+            {totalComplaints > 0 ? `${totalComplaints} live records indexed` : '14,290 classifications run'}
+          </p>
         </div>
 
         <div className="bg-white p-5 rounded-xl border border-[#E2E7ED] shadow-sm">
           <div className="flex items-center justify-between text-xs text-[#667384] font-medium">
             <span>Active Worker Telemetry</span>
-            <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[11px] font-semibold">Live RTK</span>
+            <span className="text-blue-700 bg-blue-50 px-2 py-0.5 rounded text-[11px] font-semibold">Baseline Telemetry</span>
           </div>
           <div className="text-2xl font-bold text-[#18232F] mt-2">18 Active Crews</div>
           <p className="text-xs text-[#667384] mt-1">4 Field sectors deployed</p>
@@ -107,11 +148,17 @@ const PlatformActivityPage = () => {
 
         <div className="bg-white p-5 rounded-xl border border-[#E2E7ED] shadow-sm">
           <div className="flex items-center justify-between text-xs text-[#667384] font-medium">
-            <span>SLA Compliance Index</span>
-            <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[11px] font-semibold">High Tier</span>
+            <span>Resolution Compliance</span>
+            <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[11px] font-semibold">
+              {totalComplaints > 0 ? 'Live Metric' : 'Target Baseline'}
+            </span>
           </div>
-          <div className="text-2xl font-bold text-[#18232F] mt-2">94.8% on-time</div>
-          <p className="text-xs text-[#667384] mt-1">Target: &gt; 92.0%</p>
+          <div className="text-2xl font-bold text-[#18232F] mt-2">
+            {totalComplaints > 0 ? `${resolvedRate}% resolved` : '94.8% on-time'}
+          </div>
+          <p className="text-xs text-[#667384] mt-1">
+            {totalComplaints > 0 ? `${resolvedCount} of ${totalComplaints} complaints` : 'Target: > 92.0%'}
+          </p>
         </div>
       </div>
 

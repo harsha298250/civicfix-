@@ -11,6 +11,8 @@ public class ComplaintHistoryResponse {
     private String previousStatus;
     private String newStatus;
     private String changedByName;
+    private String actorRole;
+    private String eventType;
     private String notes;
     private OffsetDateTime timestamp;
 
@@ -22,8 +24,36 @@ public class ComplaintHistoryResponse {
         resp.setPreviousStatus(h.getPreviousStatus());
         resp.setNewStatus(h.getNewStatus());
         resp.setChangedByName(h.getChangedByName());
+        if (h.getChangedByUser() != null && !h.getChangedByUser().getRoles().isEmpty()) {
+            resp.setActorRole(h.getChangedByUser().getRoles().iterator().next().getName().name());
+        }
         resp.setNotes(h.getNotes());
         resp.setTimestamp(h.getCreatedAt());
+
+        // Derive semantic event type for timeline presentation
+        String notes = h.getNotes() != null ? h.getNotes() : "";
+        if (notes.startsWith("Priority updated")) {
+            resp.setEventType("PRIORITY_CHANGE");
+        } else if ("REOPENED".equalsIgnoreCase(h.getNewStatus())) {
+            resp.setEventType("REOPENED");
+        } else if ("RESOLVED".equalsIgnoreCase(h.getNewStatus())) {
+            resp.setEventType("RESOLVED");
+        } else if ("ASSIGNED".equalsIgnoreCase(h.getNewStatus())) {
+            resp.setEventType("ASSIGNED");
+        } else if ("IN_PROGRESS".equalsIgnoreCase(h.getNewStatus())) {
+            resp.setEventType("IN_PROGRESS");
+        } else if ("RESOLUTION_SUBMITTED".equalsIgnoreCase(h.getNewStatus())) {
+            resp.setEventType("EVIDENCE_SUBMITTED");
+        } else if ("PENDING_CITIZEN_CONFIRMATION".equalsIgnoreCase(h.getNewStatus())) {
+            resp.setEventType("RESOLUTION_VERIFIED");
+        } else if (h.getPreviousStatus() == null) {
+            resp.setEventType("SUBMITTED");
+        } else if (h.getPreviousStatus().equalsIgnoreCase(h.getNewStatus())) {
+            resp.setEventType("NOTE");
+        } else {
+            resp.setEventType("STATUS_CHANGE");
+        }
+
         return resp;
     }
 
@@ -57,6 +87,22 @@ public class ComplaintHistoryResponse {
 
     public void setChangedByName(String changedByName) {
         this.changedByName = changedByName;
+    }
+
+    public String getActorRole() {
+        return actorRole;
+    }
+
+    public void setActorRole(String actorRole) {
+        this.actorRole = actorRole;
+    }
+
+    public String getEventType() {
+        return eventType;
+    }
+
+    public void setEventType(String eventType) {
+        this.eventType = eventType;
     }
 
     public String getNotes() {

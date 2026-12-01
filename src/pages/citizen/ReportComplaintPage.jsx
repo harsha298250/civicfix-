@@ -585,7 +585,7 @@ export const ReportComplaintPage = () => {
               {/* STEP 1: Details */}
               {currentStep === 1 && (
                 <div className="space-y-5 animate-fade-in">
-                  <h3 className="font-title text-base font-bold text-on-surface">{t('reportComplaint.step1Heading')}</h3>
+                  <h2 className="font-title text-base font-bold text-on-surface">{t('reportComplaint.step1Heading')}</h2>
 
                   {/* Title */}
                   <div className="space-y-1">
@@ -706,10 +706,11 @@ export const ReportComplaintPage = () => {
 
                   {/* Priority */}
                   <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-on-surface">
+                    <label htmlFor="complaint-priority" className="block text-xs font-semibold text-on-surface">
                       {t('reportComplaint.priorityLabel')}
                     </label>
                     <select
+                      id="complaint-priority"
                       value={formData.priority}
                       onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
                       className="w-full px-3.5 py-2.5 bg-surface-container-low rounded-xl text-sm text-on-surface border border-transparent focus:border-primary-container focus:bg-surface-container-lowest focus:outline-none transition-all"
@@ -726,9 +727,9 @@ export const ReportComplaintPage = () => {
               {/* STEP 2: Real Photographs and Camera Capture */}
               {currentStep === 2 && (
                 <div className="space-y-5 animate-fade-in">
-                  <h3 className="font-title text-base font-bold text-on-surface">
+                  <h2 className="font-title text-base font-bold text-on-surface">
                     {t('reportComplaint.step2Heading')}
-                  </h3>
+                  </h2>
 
                   <ImageUploadManager
                     photos={formData.photos}
@@ -1066,9 +1067,9 @@ export const ReportComplaintPage = () => {
               {currentStep === 3 && (
                 <div className="space-y-5 animate-fade-in">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <h3 className="font-title text-base font-bold text-on-surface">
+                    <h2 className="font-title text-base font-bold text-on-surface">
                       {t('reportComplaint.step3Heading')}
-                    </h3>
+                    </h2>
 
                     <button
                       type="button"
@@ -1112,20 +1113,35 @@ export const ReportComplaintPage = () => {
                     </div>
                   )}
 
-                  {/* Error state */}
+                  {/* Error state & Mobile GPS Guidance Callout (GAP-04) */}
                   {geoError && (
-                    <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-2">
-                        <span className="material-symbols-outlined text-[18px] shrink-0">error</span>
-                        <span>{geoError}</span>
+                    <div className="p-3.5 bg-red-50/90 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-xl text-xs text-red-700 dark:text-red-300 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <span className="material-symbols-outlined text-[18px] shrink-0 text-red-600 dark:text-red-400">error</span>
+                          <span className="font-medium">{geoError}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleDetectLocation}
+                          className="text-xs font-bold text-red-800 dark:text-red-200 underline hover:no-underline shrink-0"
+                        >
+                          Retry
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleDetectLocation}
-                        className="text-xs font-bold text-red-800 underline hover:no-underline shrink-0"
-                      >
-                        Retry
-                      </button>
+
+                      {/* GPS Permission guidance callout for mobile & desktop */}
+                      <div className="p-2.5 bg-white/80 dark:bg-surface-container border border-red-100 dark:border-outline-variant/30 rounded-lg text-[11px] text-on-surface-variant space-y-1.5">
+                        <div className="font-semibold text-on-surface flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-[14px] text-primary">info</span>
+                          <span>Location Access Guidance</span>
+                        </div>
+                        <ul className="list-disc list-inside space-y-0.5 text-outline">
+                          <li>Tap the <strong>padlock or site settings icon</strong> in your browser address bar to allow Location access.</li>
+                          <li>Ensure Device Location / GPS toggle is turned ON in your mobile system settings.</li>
+                          <li><strong>Manual alternative:</strong> You can type the street address below or tap directly on the map to position the pin accurately.</li>
+                        </ul>
+                      </div>
                     </div>
                   )}
 
@@ -1332,7 +1348,7 @@ export const ReportComplaintPage = () => {
               {/* STEP 4: Review & Submit */}
               {currentStep === 4 && (
                 <div className="space-y-5 animate-fade-in">
-                  <h3 className="font-title text-base font-bold text-on-surface">{t('reportComplaint.step4Heading')}</h3>
+                  <h2 className="font-title text-base font-bold text-on-surface">{t('reportComplaint.step4Heading')}</h2>
 
                   {duplicateWarning && (
                     <div data-testid="citizen-duplicate-warning" className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 text-xs flex items-start gap-2.5 animate-fade-in">

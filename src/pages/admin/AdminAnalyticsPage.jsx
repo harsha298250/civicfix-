@@ -9,9 +9,10 @@ export default function AdminAnalyticsPage() {
   const { t } = useTranslation();
   const { showToast } = useApp();
 
-  const [activeTab, setActiveTab] = useState('staff'); // 'staff' | 'area' | 'category' | 'monthly' | 'yearly'
+  const [activeTab, setActiveTab] = useState('executive'); // 'executive' | 'departments' | 'spatial' | 'anomalies' | 'staff' | 'area' | 'category' | 'monthly' | 'yearly'
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [error, setError] = useState(null);
 
   // Filters
@@ -22,6 +23,10 @@ export default function AdminAnalyticsPage() {
   const [endDate, setEndDate] = useState('');
 
   // Data states
+  const [executiveSummary, setExecutiveSummary] = useState(null);
+  const [departmentData, setDepartmentData] = useState([]);
+  const [spatialData, setSpatialData] = useState([]);
+  const [anomalyData, setAnomalyData] = useState([]);
   const [staffData, setStaffData] = useState([]);
   const [areaData, setAreaData] = useState([]);
   const [categoryData, setCategoryData] = useState([]);
@@ -36,7 +41,22 @@ export default function AdminAnalyticsPage() {
       if (startDate) params.startDate = new Date(startDate).toISOString();
       if (endDate) params.endDate = new Date(endDate).toISOString();
 
-      if (activeTab === 'staff') {
+      if (activeTab === 'executive') {
+        if (departmentFilter !== 'ALL') params.department = departmentFilter;
+        if (wardFilter.trim()) params.ward = wardFilter.trim();
+        const res = await apiClient.admin.getMunicipalSummary(params);
+        setExecutiveSummary(res?.data || null);
+      } else if (activeTab === 'departments') {
+        if (departmentFilter !== 'ALL') params.department = departmentFilter;
+        const res = await apiClient.admin.getDepartmentPerformance(params);
+        setDepartmentData(res?.data || []);
+      } else if (activeTab === 'spatial') {
+        const res = await apiClient.admin.getWardSpatialAnalytics(params);
+        setSpatialData(res?.data || []);
+      } else if (activeTab === 'anomalies') {
+        const res = await apiClient.admin.getCivicAnomalies();
+        setAnomalyData(res?.data || []);
+      } else if (activeTab === 'staff') {
         if (departmentFilter !== 'ALL') params.department = departmentFilter;
         const res = await apiClient.admin.getStaffPerformance(params);
         setStaffData(res?.data || []);
@@ -100,6 +120,33 @@ export default function AdminAnalyticsPage() {
     }
   };
 
+  const handleExportPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const params = {};
+      if (departmentFilter !== 'ALL') params.department = departmentFilter;
+      if (wardFilter.trim()) params.ward = wardFilter.trim();
+      if (startDate) params.startDate = new Date(startDate).toISOString();
+      if (endDate) params.endDate = new Date(endDate).toISOString();
+
+      const blob = await apiClient.admin.downloadExecutivePdf(params);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `civicfix_executive_briefing_${Date.now()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      showToast('Exported Executive Municipal Briefing as PDF', 'success');
+    } catch (err) {
+      console.error('PDF export failed:', err);
+      showToast(err?.message || 'Failed to generate PDF export', 'error');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       <Breadcrumb
@@ -114,31 +161,49 @@ export default function AdminAnalyticsPage() {
         <div>
           <h1 className="text-2xl font-bold text-[#18232F] flex items-center gap-2">
             <span className="material-symbols-outlined text-[#137A70] text-3xl">monitoring</span>
-            Administrative Performance & SLA Analytics
+            Municipal Decision Intelligence & Analytics
           </h1>
           <p className="text-sm text-[#667384] mt-1">
             Server-aggregated telemetry, workload balance, resolution efficiency, and municipal SLA compliance.
           </p>
         </div>
 
-        <button
-          onClick={handleExportCsv}
-          disabled={exporting || loading}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#137A70] hover:bg-[#0F625B] text-white text-xs font-semibold rounded-xl shadow-sm transition-all disabled:opacity-50"
-        >
-          <span className={`material-symbols-outlined text-[18px] ${exporting ? 'animate-spin' : ''}`}>
-            {exporting ? 'progress_activity' : 'download'}
-          </span>
-          <span>{exporting ? 'Exporting CSV...' : 'Export Current Report (.csv)'}</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleExportPdf}
+            disabled={exportingPdf || loading}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold rounded-xl shadow-sm transition-all disabled:opacity-50"
+            title="Download executive decision PDF summary"
+          >
+            <span className={`material-symbols-outlined text-[18px] ${exportingPdf ? 'animate-spin' : ''}`}>
+              {exportingPdf ? 'progress_activity' : 'picture_as_pdf'}
+            </span>
+            <span>{exportingPdf ? 'Generating PDF...' : 'Executive PDF Briefing'}</span>
+          </button>
+
+          <button
+            onClick={handleExportCsv}
+            disabled={exporting || loading}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#137A70] hover:bg-[#0F625B] text-white text-xs font-semibold rounded-xl shadow-sm transition-all disabled:opacity-50"
+          >
+            <span className={`material-symbols-outlined text-[18px] ${exporting ? 'animate-spin' : ''}`}>
+              {exporting ? 'progress_activity' : 'download'}
+            </span>
+            <span>{exporting ? 'Exporting CSV...' : 'Export CSV (.csv)'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Navigation Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-[#E2E7ED] pb-px">
         {[
-          { id: 'staff', label: 'Staff Workload & Performance', icon: 'badge' },
-          { id: 'area', label: 'Area & Ward Breakdown', icon: 'map' },
-          { id: 'category', label: 'Category & SLA Breaches', icon: 'category' },
+          { id: 'executive', label: 'Executive Overview', icon: 'dashboard' },
+          { id: 'departments', label: 'Department Workload', icon: 'domain' },
+          { id: 'spatial', label: 'Ward GIS Intelligence', icon: 'travel_explore' },
+          { id: 'anomalies', label: 'Civic Anomaly Alerts', icon: 'crisis_alert' },
+          { id: 'staff', label: 'Staff Performance', icon: 'badge' },
+          { id: 'area', label: 'Area Breakdown', icon: 'map' },
+          { id: 'category', label: 'Category & SLA', icon: 'category' },
           { id: 'monthly', label: 'Monthly Trends', icon: 'calendar_month' },
           { id: 'yearly', label: 'Yearly Overview', icon: 'history' },
         ].map(tab => (

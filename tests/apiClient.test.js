@@ -203,4 +203,115 @@ describe('API Client Adapter Tests', () => {
     // Verify it never looped or automatically retried
     assert.equal(callCount, 1, 'HTTP 429 must be handled once without auto-retrying in a loop');
   });
+
+  test('apiRequest handles CSRF 403 by calling /api/auth/csrf and retrying once successfully', async () => {
+    let callUrls = [];
+    let attempts = 0;
+
+    globalThis.fetch = async (url, options) => {
+      callUrls.push(url);
+      attempts++;
+
+      // First call fails with 403 CSRF token error
+      if (attempts === 1) {
+        return {
+          ok: false,
+          status: 403,
+          headers: { get: () => 'application/json' },
+          json: async () => ({ message: 'Invalid CSRF token or security token validation failed' })
+        };
+      }
+
+      // Second call is CSRF token refresh endpoint
+      if (url.includes('/api/auth/csrf')) {
+        globalThis.document.cookie = 'XSRF-TOKEN=refreshed-csrf-token-67890';
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({ success: true, data: { token: 'refreshed-csrf-token-67890' } })
+        };
+      }
+
+      // Third call is the replayed original request
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ success: true, complaintId: 'cmp-123' })
+      };
+    };
+
+    const response = await apiRequest('/complaints', {
+      method: 'POST',
+      body: { title: 'Pothole issue' }
+    });
+
+    assert.equal(response.success, true);
+    assert.equal(response.complaintId, 'cmp-123');
+    assert.equal(attempts, 3, 'Expected: 1st failed attempt, 2nd csrf refresh, 3rd replayed request');
+    assert.ok(callUrls[1].includes('/api/auth/csrf'), 'Second fetch must target /api/auth/csrf');
+  });
+
+  test('apiRequest does not trigger CSRF recovery on standard RBAC 403 (insufficient permissions)', async () => {
+    let callUrls = [];
+
+    globalThis.fetch = async (url) => {
+      callUrls.push(url);
+      return {
+        ok: false,
+        status: 403,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ message: 'Access Denied: You do not have permission to access this resource.' })
+      };
+    };
+
+    await assert.rejects(
+      async () => {
+        await apiRequest('/admin/users', { method: 'POST', body: { name: 'admin' } });
+      },
+      (err) => {
+        assert.equal(err.status, 403);
+        assert.ok(err.message.includes('Access Denied'));
+        return true;
+      }
+    );
+
+    assert.equal(callUrls.length, 1, 'Standard RBAC 403 must NOT trigger CSRF recovery or retries');
+  });
+
+  test('apiRequest handles persistent CSRF 403 failure without looping infinitely (max 1 retry)', async () => {
+    let attempts = 0;
+
+    globalThis.fetch = async (url) => {
+      attempts++;
+      if (url.includes('/api/auth/csrf')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({ success: true })
+        };
+      }
+      return {
+        ok: false,
+        status: 403,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ message: 'Security token validation failed permanently' })
+      };
+    };
+
+    await assert.rejects(
+      async () => {
+        await apiRequest('/complaints/update', { method: 'POST', body: { id: 1 } });
+      },
+      (err) => {
+        assert.equal(err.status, 403);
+        return true;
+      }
+    );
+
+    // Initial POST (1) + CSRF GET (2) + Retried POST (3) = 3 attempts total
+    assert.equal(attempts, 3, 'Persistent CSRF failure must abort after exactly 1 retry attempt');
+  });
 });

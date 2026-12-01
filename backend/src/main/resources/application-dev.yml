@@ -10,3 +10,22 @@ logging:
     com.civicfix: DEBUG
     org.springframework.security: INFO
     org.flywaydb: INFO
+
+civicfix:
+  encryption:
+    active-key-id: k1
+    keys:
+      k1: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    key-k1: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    allow-legacy-decrypt: true
+  outbox:
+    scheduler:
+      enabled: false
+    lease-duration-seconds: 300
+    heartbeat-interval-seconds: 60
+    encryption:
+      active-key-id: k1
+      keys:
+        k1: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      key-k1: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      allow-legacy-decrypt: true

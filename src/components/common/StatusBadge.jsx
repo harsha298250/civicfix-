@@ -5,7 +5,8 @@ import { useTranslation } from '../../context/LanguageContext';
 export const StatusBadge = ({ status, showDot = true, showIcon = true, size = 'md' }) => {
   const { t } = useTranslation();
   const meta = STATUS_META[status] || STATUS_META[COMPLAINT_STATUS.SUBMITTED];
-  const translatedLabel = t(`status.${status}`) || meta.label;
+  const rawTranslation = t(`status.${status}`);
+  const translatedLabel = rawTranslation && !rawTranslation.startsWith('status.') ? rawTranslation : meta.label;
 
   const sizeClasses = {
     sm: 'text-[11px] px-2 py-0.5',
