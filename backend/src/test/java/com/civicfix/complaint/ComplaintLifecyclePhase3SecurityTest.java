@@ -261,7 +261,6 @@ class ComplaintLifecyclePhase3SecurityTest {
         Complaint c = createBaseComplaint("Ward 08, Anna Nagar", citizen);
         c.setStatus(ComplaintStatus.CLOSED);
         when(complaintRepository.findById(c.getId())).thenReturn(Optional.of(c));
-        when(userRepository.findById(officerWard8Principal.getId())).thenReturn(Optional.of(officerWard8));
 
         UpdatePriorityRequest req = new UpdatePriorityRequest(ComplaintPriority.HIGH, "Post-closure adjustment", 1L);
 
