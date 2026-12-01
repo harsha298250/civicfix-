@@ -227,7 +227,7 @@ class ComplaintAdjudicationAndDuplicateTest {
         ForbiddenException ex = assertThrows(ForbiddenException.class, () ->
                 complaintService.adjudicateTriage(targetComplaint.getId().toString(), request, citizenPrincipal, "127.0.0.1")
         );
-        assertTrue(ex.getMessage().contains("Only municipal officers and administrators"));
+        assertTrue(ex.getMessage().contains("Only municipal officers, supervisors and administrators"));
         verifyNoInteractions(complaintRepository);
     }
 
@@ -302,7 +302,7 @@ class ComplaintAdjudicationAndDuplicateTest {
         ForbiddenException ex = assertThrows(ForbiddenException.class, () ->
                 complaintService.getDuplicateCandidates(targetComplaint.getId().toString(), citizenPrincipal)
         );
-        assertTrue(ex.getMessage().contains("Only municipal officers and administrators"));
+        assertTrue(ex.getMessage().contains("Only municipal officers, supervisors and administrators"));
 
         assertThrows(ForbiddenException.class, () ->
                 complaintService.getDuplicateCandidates(targetComplaint.getId().toString(), workerPrincipal)

@@ -232,7 +232,7 @@ class ComplaintAuthorizationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(confirmReq)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message", containsString("Only the reporting citizen who filed this complaint can confirm or reject resolution.")));
+                .andExpect(jsonPath("$.message", containsString("Only the reporting citizen who filed this complaint can perform this action.")));
 
         // Different citizen cannot confirm -> Forbidden
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
@@ -261,7 +261,7 @@ class ComplaintAuthorizationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(confirmReq)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message", containsString("Only the reporting citizen who filed this complaint can confirm or reject resolution.")));
+                .andExpect(jsonPath("$.message", containsString("Only the reporting citizen who filed this complaint can perform this action.")));
 
         // Owning citizen Alex confirms resolution -> transitions to RESOLVED
         mockMvc.perform(post("/api/complaints/" + complaintId + "/confirm-resolution")

@@ -112,7 +112,7 @@ public class NotificationEventIntegrationTest {
                 officer.getId(), org.springframework.data.domain.PageRequest.of(0, 5)).getContent();
         Notification latestOfficerNotif = officerNotifs.get(0);
         assertEquals(NotificationType.COMPLAINT_CREATED, latestOfficerNotif.getNotificationType());
-        assertEquals(NotificationSeverity.ACTION_REQUIRED, latestOfficerNotif.getSeverity()); // HIGH priority -> ACTION_REQUIRED
+        assertEquals(NotificationSeverity.INFO, latestOfficerNotif.getSeverity()); // Citizen intake governed to MEDIUM -> INFO
     }
 
     @Test

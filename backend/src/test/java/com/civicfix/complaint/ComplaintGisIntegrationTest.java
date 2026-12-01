@@ -96,7 +96,7 @@ class ComplaintGisIntegrationTest {
                 .andExpect(jsonPath("$.data[0].id").isNumber())
                 .andExpect(jsonPath("$.data[0].category").value("Roads & Potholes"))
                 .andExpect(jsonPath("$.data[0].status").value("SUBMITTED"))
-                .andExpect(jsonPath("$.data[0].priority").value("HIGH"))
+                .andExpect(jsonPath("$.data[0].priority").value("MEDIUM"))
                 .andExpect(jsonPath("$.data[0].ward").value("Ward 08"))
                 .andExpect(jsonPath("$.data[0].createdAt").exists())
                 // Verify coordinates are rounded to at most 3 decimal places (~110m privacy resolution)
