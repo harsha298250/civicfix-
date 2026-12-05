@@ -155,16 +155,24 @@ public class AiTriageService {
         AiTriageResult result = triageEngine.evaluate(sanitized, "", null, null);
         double conf = result.getConfidence() != null ? result.getConfidence().doubleValue() : 50.0;
         boolean hasLexiconMatch = result.getRuleMatches() != null && result.getRuleMatches().stream()
-                .anyMatch(m -> m != null && m.startsWith("Category Lexicon Match:"));
+                .anyMatch(m -> m != null && (m.startsWith("Category Lexicon Match:") || m.startsWith("Category:")));
         boolean isConfident = hasLexiconMatch && conf >= 60.0;
 
         List<String> alternatives = new ArrayList<>();
         if (result.getRuleMatches() != null) {
             for (String match : result.getRuleMatches()) {
-                if (match != null && match.startsWith("Category Lexicon Match:") && !match.contains(result.getDetectedCategory())) {
+                if (match == null || match.contains(String.valueOf(result.getDetectedCategory()))) {
+                    continue;
+                }
+                if (match.startsWith("Category Lexicon Match:")) {
                     String afterColon = match.substring("Category Lexicon Match:".length()).trim();
                     int bracketIdx = afterColon.indexOf('[');
                     String altCat = (bracketIdx > 0 ? afterColon.substring(0, bracketIdx) : afterColon).trim();
+                    if (!altCat.isEmpty() && !alternatives.contains(altCat)) {
+                        alternatives.add(altCat);
+                    }
+                } else if (match.startsWith("Category:")) {
+                    String altCat = match.substring("Category:".length()).trim();
                     if (!altCat.isEmpty() && !alternatives.contains(altCat)) {
                         alternatives.add(altCat);
                     }
