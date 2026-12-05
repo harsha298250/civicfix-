@@ -198,7 +198,7 @@ public class FirebaseAuthService {
                 : null;
 
         if (phone != null && userRepository.existsByPhone(phone)) {
-            throw new ConflictException("An account with these contact details already exists.");
+            throw new ConflictException("An account with this phone number already exists. Please use a different mobile number or sign in with your existing account.");
         }
 
         User newUser = new User();

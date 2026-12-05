@@ -154,24 +154,27 @@ public class AiTriageService {
 
         AiTriageResult result = triageEngine.evaluate(sanitized, "", null, null);
         double conf = result.getConfidence() != null ? result.getConfidence().doubleValue() : 50.0;
-        boolean isConfident = conf >= 65.0 && result.getRuleMatches() != null && !result.getRuleMatches().isEmpty();
+        boolean hasLexiconMatch = result.getRuleMatches() != null && result.getRuleMatches().stream()
+                .anyMatch(m -> m != null && m.startsWith("Category Lexicon Match:"));
+        boolean isConfident = hasLexiconMatch && conf >= 60.0;
 
         List<String> alternatives = new ArrayList<>();
-        // Extract alternate categories if present in rule matches
         if (result.getRuleMatches() != null) {
             for (String match : result.getRuleMatches()) {
-                if (match != null && match.startsWith("Category:") && !match.contains(result.getDetectedCategory())) {
-                    String[] parts = match.split(":");
-                    if (parts.length > 1 && !alternatives.contains(parts[1].trim())) {
-                        alternatives.add(parts[1].trim());
+                if (match != null && match.startsWith("Category Lexicon Match:") && !match.contains(result.getDetectedCategory())) {
+                    String afterColon = match.substring("Category Lexicon Match:".length()).trim();
+                    int bracketIdx = afterColon.indexOf('[');
+                    String altCat = (bracketIdx > 0 ? afterColon.substring(0, bracketIdx) : afterColon).trim();
+                    if (!altCat.isEmpty() && !alternatives.contains(altCat)) {
+                        alternatives.add(altCat);
                     }
                 }
             }
         }
 
         return new SuggestCategoryResponse(
-                result.getDetectedCategory(),
-                conf,
+                isConfident ? result.getDetectedCategory() : null,
+                isConfident ? conf : null,
                 result.getExplanation(),
                 result.getRuleMatches(),
                 alternatives,

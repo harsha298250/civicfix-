@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { useTranslation } from '../../context/LanguageContext';
@@ -10,7 +10,7 @@ import { ImageUploadManager } from '../../components/common/ImageUploadManager';
 import { TamilNaduLocationPicker } from '../../components/common/TamilNaduLocationPicker';
 import { geolocationService } from '../../services/geolocationService';
 import VoiceInputButton from '../../components/common/VoiceInputButton';
-import { suggestCategoryFromText, mapBackendCategoryToFrontendId } from '../../utils/triageUtils';
+import { suggestCategoryFromText, analyzeComplaintText, mapBackendCategoryToFrontendId } from '../../utils/triageUtils';
 import { CALIBRATION_MARKERS, computeCalibratedMeasurement, runCanvasAutoMeasurement } from '../../utils/defectMeasurement';
 
 export const ReportComplaintPage = () => {
@@ -84,8 +84,11 @@ export const ReportComplaintPage = () => {
   }, []);
 
   const [submitting, setSubmitting] = useState(false);
+  const submitInFlightRef = useRef(false);
   const [submittedComplaint, setSubmittedComplaint] = useState(null);
   const [errors, setErrors] = useState({});
+  const [suggestionDismissed, setSuggestionDismissed] = useState(false);
+  const [suggestionKept, setSuggestionKept] = useState(false);
 
   // Geolocation state
   const [geoLoading, setGeoLoading] = useState(false);
@@ -187,20 +190,16 @@ export const ReportComplaintPage = () => {
     if (step === 1) {
       const trimmedTitle = formData.title.trim();
       if (!trimmedTitle) {
-        newErrors.title = 'Please provide a clear title for the issue.';
-      } else if (trimmedTitle.length < 5) {
-        newErrors.title = 'Title must be between 5 and 200 characters.';
-      } else if (trimmedTitle.length > 200) {
-        newErrors.title = 'Title cannot exceed 200 characters.';
+        newErrors.title = t('reportComplaint.validationTitleRequired');
+      } else if (trimmedTitle.length < 5 || trimmedTitle.length > 200) {
+        newErrors.title = t('reportComplaint.validationTitleLength');
       }
 
       const trimmedDesc = formData.description.trim();
       if (!trimmedDesc) {
-        newErrors.description = 'Please describe the defect in detail.';
-      } else if (trimmedDesc.length < 10) {
-        newErrors.description = 'Description must be between 10 and 2000 characters.';
-      } else if (trimmedDesc.length > 2000) {
-        newErrors.description = 'Description cannot exceed 2000 characters.';
+        newErrors.description = t('reportComplaint.validationDescRequired');
+      } else if (trimmedDesc.length < 10 || trimmedDesc.length > 2000) {
+        newErrors.description = t('reportComplaint.validationDescLength');
       }
       if (formData.categoryId === 'others') {
         const trimmedOther = (formData.otherCategoryDescription || '').trim();
@@ -212,17 +211,19 @@ export const ReportComplaintPage = () => {
     if (step === 3) {
       const trimmedAddress = formData.address.trim();
       if (!trimmedAddress) {
-        newErrors.address = 'Please provide a physical street or location.';
-      } else if (trimmedAddress.length < 3) {
-        newErrors.address = 'Address must be between 3 and 255 characters.';
-      } else if (trimmedAddress.length > 255) {
-        newErrors.address = 'Address cannot exceed 255 characters.';
+        newErrors.address = t('reportComplaint.validationAddressRequired');
+      } else if (trimmedAddress.length < 3 || trimmedAddress.length > 255) {
+        newErrors.address = t('reportComplaint.validationAddressLength');
       }
       if (!formData.locationConfirmed) {
-        newErrors.locationConfirmed = 'Please confirm this location before proceeding.';
+        newErrors.locationConfirmed = t('reportComplaint.validationLocationConfirm');
       }
-      if (!formData.coordinates || formData.coordinates.lat == null || formData.coordinates.lng == null) {
-        newErrors.address = newErrors.address || 'Please pinpoint the defect on the map, use GPS, or locate your address.';
+      if (formData.coordinates && (formData.coordinates.lat != null || formData.coordinates.lng != null)) {
+        const lat = Number(formData.coordinates.lat);
+        const lng = Number(formData.coordinates.lng);
+        if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+          newErrors.address = t('reportComplaint.validationInvalidCoords');
+        }
       }
     }
     setErrors(newErrors);
@@ -241,6 +242,9 @@ export const ReportComplaintPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitInFlightRef.current || submitting) {
+      return;
+    }
     const isStep1Valid = validateStep(1);
     if (!isStep1Valid) {
       setCurrentStep(1);
@@ -252,13 +256,11 @@ export const ReportComplaintPage = () => {
       return;
     }
 
+    submitInFlightRef.current = true;
     setSubmitting(true);
     try {
       const selectedCat = CATEGORIES.find((c) => c.id === formData.categoryId) || CATEGORIES[0];
-      const photoUrls =
-        formData.photos.length > 0
-          ? formData.photos.map((p) => p.url)
-          : ['https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?auto=format&fit=crop&w=600&q=80'];
+      const photoUrls = formData.photos.map((p) => p.url).filter(Boolean);
 
       const realFiles = formData.photos.filter((p) => p && p.file).map((p) => p.file);
 
@@ -304,6 +306,7 @@ export const ReportComplaintPage = () => {
       }
       showToast(err.message || 'Submission failed. Please check form fields.', 'error');
     } finally {
+      submitInFlightRef.current = false;
       setSubmitting(false);
     }
   };
@@ -313,6 +316,8 @@ export const ReportComplaintPage = () => {
 
   useEffect(() => {
     const text = (formData.title + ' ' + formData.description).trim();
+    setSuggestionDismissed(false);
+    setSuggestionKept(false);
     if (!text || text.length < 5) {
       setBackendCategorySuggestion(null);
       return;
@@ -323,18 +328,22 @@ export const ReportComplaintPage = () => {
       setBackendCategoryLoading(true);
       try {
         const res = await complaintService.suggestCategory(text, language || 'en');
-        if (active && res && res.category) {
-          const frontId = mapBackendCategoryToFrontendId(res.category);
+        if (active && res) {
+          const confident = Boolean(res.isConfident) && Boolean(res.category);
+          const frontId = confident ? mapBackendCategoryToFrontendId(res.category) : null;
           setBackendCategorySuggestion({
             id: frontId,
-            category: res.category,
-            confidence: res.confidence,
-            explanation: res.explanation,
-            alternatives: res.alternativeCategories || []
+            category: res.category || null,
+            confidence: confident ? res.confidence : null,
+            isConfident: confident,
+            explanation: res.explanation || '',
+            matchedTokens: Array.isArray(res.matchedTokens) ? res.matchedTokens : [],
+            alternatives: Array.isArray(res.alternativeCategories)
+              ? res.alternativeCategories.map((c) => mapBackendCategoryToFrontendId(c))
+              : []
           });
         }
       } catch (err) {
-        // Safe graceful degradation: client-side fallback continues working seamlessly
         console.debug('Backend category suggestion fallback to local lexicon:', err);
       } finally {
         if (active) setBackendCategoryLoading(false);
@@ -347,12 +356,56 @@ export const ReportComplaintPage = () => {
     };
   }, [formData.title, formData.description, language]);
 
-  const suggestedCategory = useMemo(() => {
-    if (backendCategorySuggestion && backendCategorySuggestion.id) {
-      return backendCategorySuggestion.id;
+  const localTextAnalysis = useMemo(() => {
+    return analyzeComplaintText(`${formData.title} ${formData.description}`.trim());
+  }, [formData.title, formData.description]);
+
+  const recommendationState = useMemo(() => {
+    const combinedText = `${formData.title} ${formData.description}`.trim();
+    if (combinedText.length < 3) {
+      return { status: 'IDLE', categoryId: null, matchedKeywords: [], alternatives: [], confidence: null, explanation: '' };
     }
-    return suggestCategoryFromText(formData.title + ' ' + formData.description);
-  }, [backendCategorySuggestion, formData.title, formData.description]);
+    if (backendCategorySuggestion && backendCategorySuggestion.isConfident && backendCategorySuggestion.id) {
+      return {
+        status: 'CONFIDENT',
+        categoryId: backendCategorySuggestion.id,
+        matchedKeywords: localTextAnalysis.matchedKeywords,
+        alternatives: backendCategorySuggestion.alternatives,
+        confidence: backendCategorySuggestion.confidence,
+        explanation: backendCategorySuggestion.explanation
+      };
+    }
+    if (localTextAnalysis.isConfident && localTextAnalysis.categoryId) {
+      return {
+        status: 'CONFIDENT',
+        categoryId: localTextAnalysis.categoryId,
+        matchedKeywords: localTextAnalysis.matchedKeywords,
+        alternatives: localTextAnalysis.alternatives,
+        confidence: null,
+        explanation: ''
+      };
+    }
+    if (localTextAnalysis.reasonCode === 'AMBIGUOUS' && localTextAnalysis.alternatives.length > 1) {
+      return {
+        status: 'AMBIGUOUS',
+        categoryId: null,
+        matchedKeywords: localTextAnalysis.matchedKeywords,
+        alternatives: localTextAnalysis.alternatives,
+        confidence: null,
+        explanation: ''
+      };
+    }
+    return {
+      status: 'NO_MATCH',
+      categoryId: null,
+      matchedKeywords: [],
+      alternatives: [],
+      confidence: null,
+      explanation: ''
+    };
+  }, [backendCategorySuggestion, localTextAnalysis, formData.title, formData.description]);
+
+  const suggestedCategory = recommendationState.categoryId;
 
   const suggestedCategoryObj = useMemo(() => {
     return CATEGORIES.find((c) => c.id === suggestedCategory) || null;
@@ -601,7 +654,7 @@ export const ReportComplaintPage = () => {
                       onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                       className="w-full px-3.5 py-2.5 bg-surface-container-low rounded-xl text-sm text-on-surface placeholder:text-outline border border-transparent focus:border-primary-container focus:bg-surface-container-lowest focus:outline-none transition-all"
                     />
-                    {errors.title && <p className="text-xs text-error">{errors.title}</p>}
+                    {errors.title && <p role="alert" className="text-xs text-error">{errors.title}</p>}
                   </div>
 
                   {/* Category Selector */}
@@ -612,47 +665,156 @@ export const ReportComplaintPage = () => {
                       </label>
                     </div>
 
-                    {/* Rule / Lexicon Live Suggestion Banner */}
-                    {suggestedCategoryObj && suggestedCategoryObj.id !== formData.categoryId && (
+                    {/* Rule / Lexicon Live Suggestion Panel */}
+                    {!suggestionDismissed && !suggestionKept && recommendationState.status === 'CONFIDENT' && suggestedCategoryObj && suggestedCategoryObj.id !== formData.categoryId && (
                       <div
                         data-testid="suggested-category-banner"
-                        className="flex items-center justify-between p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-xs text-primary-container animate-fade-in"
+                        className="p-3 rounded-xl bg-primary/10 border border-primary/25 text-xs text-on-surface space-y-2 animate-fade-in"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-primary-container">
+                            <span className="material-symbols-outlined text-[18px]">auto_fix_high</span>
+                            <span>
+                              {t('reportComplaint.suggestionMatchTitle')}{' '}
+                              <strong className="underline">{t(`categories.${suggestedCategoryObj.id}`) || suggestedCategoryObj.name}</strong>
+                            </span>
+                          </div>
+                          {recommendationState.confidence != null && (
+                            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface-container-lowest text-primary-container border border-primary/20 self-start">
+                              {t('reportComplaint.suggestionHeuristicScore', { score: Math.round(recommendationState.confidence) })}
+                            </span>
+                          )}
+                        </div>
+
+                        {(recommendationState.explanation || recommendationState.matchedKeywords.length > 0) && (
+                          <div className="text-[11px] text-on-surface-variant space-y-1">
+                            {recommendationState.explanation && <p>{recommendationState.explanation}</p>}
+                            {recommendationState.matchedKeywords.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-on-surface">{t('reportComplaint.suggestionKeywordsLabel')}</span>
+                                {recommendationState.matchedKeywords.map((kw) => (
+                                  <span key={kw} className="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant/40 font-mono text-[10px] text-on-surface">
+                                    {kw}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setFormData((prev) => ({ ...prev, categoryId: suggestedCategoryObj.id }))}
+                            className="px-2.5 py-1 rounded-lg bg-primary-container text-white font-semibold text-[11px] hover:bg-primary transition-all shadow-xs"
+                          >
+                            {t('reportComplaint.applySuggestion')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSuggestionKept(true)}
+                            className="px-2.5 py-1 rounded-lg border border-outline-variant/50 bg-surface-container-lowest text-on-surface font-semibold text-[11px] hover:bg-surface-container transition-all"
+                          >
+                            {t('reportComplaint.suggestionKeepMySelection')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSuggestionDismissed(true)}
+                            className="px-2 py-1 rounded-lg text-tertiary hover:text-on-surface font-medium text-[11px] transition-all"
+                          >
+                            {t('reportComplaint.suggestionDismiss')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {!suggestionDismissed && recommendationState.status === 'AMBIGUOUS' && (
+                      <div
+                        data-testid="ambiguous-category-banner"
+                        className="p-3 rounded-xl bg-amber-50/90 border border-amber-200 text-xs text-amber-950 space-y-2 animate-fade-in"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold flex items-center gap-1.5">
+                            <span className="material-symbols-outlined text-[16px] text-amber-700">help</span>
+                            <span>{t('reportComplaint.suggestionAmbiguousTitle')}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSuggestionDismissed(true)}
+                            className="text-[11px] text-amber-800 hover:underline"
+                          >
+                            {t('reportComplaint.suggestionDismiss')}
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-amber-900">{t('reportComplaint.suggestionAmbiguousDesc')}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {recommendationState.alternatives.map((altId) => {
+                            const altCat = CATEGORIES.find((c) => c.id === altId);
+                            if (!altCat) return null;
+                            return (
+                              <button
+                                key={altId}
+                                type="button"
+                                onClick={() => setFormData((prev) => ({ ...prev, categoryId: altId }))}
+                                className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-950 font-semibold text-[11px] hover:bg-amber-100 transition-colors"
+                              >
+                                {t(`categories.${altCat.id}`) || altCat.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {!suggestionDismissed && recommendationState.status === 'NO_MATCH' && (
+                      <div
+                        data-testid="no-match-category-banner"
+                        className="p-2.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface-variant flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2">
-                          <span className="material-symbols-outlined text-[18px]">auto_fix_high</span>
-                          <span>
-                            {t('reportComplaint.suggestedCategoryPill')}{' '}
-                            <strong className="underline">{t(`categories.${suggestedCategoryObj.id}`) || suggestedCategoryObj.name}</strong>
-                          </span>
+                          <span className="material-symbols-outlined text-[16px] text-tertiary">category</span>
+                          <div>
+                            <span className="font-semibold text-on-surface block">{t('reportComplaint.suggestionNoMatchTitle')}</span>
+                            <span className="text-[11px]">{t('reportComplaint.suggestionNoMatchDesc')}</span>
+                          </div>
                         </div>
                         <button
                           type="button"
-                          onClick={() => setFormData((prev) => ({ ...prev, categoryId: suggestedCategoryObj.id }))}
-                          className="px-2.5 py-1 rounded-lg bg-primary-container text-white font-semibold text-[11px] hover:bg-primary transition-all shadow-xs"
+                          onClick={() => setSuggestionDismissed(true)}
+                          className="text-[11px] text-tertiary hover:text-on-surface shrink-0"
                         >
-                          {t('reportComplaint.applySuggestion')}
+                          {t('reportComplaint.suggestionDismiss')}
                         </button>
                       </div>
                     )}
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {CATEGORIES.map((cat) => (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => setFormData({ ...formData, categoryId: cat.id })}
-                          className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 ${
-                            formData.categoryId === cat.id
-                              ? 'border-primary-container bg-surface-container-low text-primary-container shadow-sm ring-1 ring-primary-container'
-                              : 'border-outline-variant/40 bg-surface-container-lowest hover:bg-surface-container-low/40 text-on-surface'
-                          }`}
-                        >
-                          <span className="material-symbols-outlined text-[20px]">{cat.icon}</span>
-                          <span className="text-xs font-semibold leading-tight">
-                            {t(`categories.${cat.id}`) || cat.name}
-                          </span>
-                        </button>
-                      ))}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                      {CATEGORIES.map((cat) => {
+                        const isSelected = formData.categoryId === cat.id;
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => setFormData({ ...formData, categoryId: cat.id })}
+                            className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 min-h-[76px] ${
+                              isSelected
+                                ? 'border-primary-container bg-surface-container-low text-primary-container shadow-sm ring-1 ring-primary-container'
+                                : 'border-outline-variant/40 bg-surface-container-lowest hover:bg-surface-container-low/40 text-on-surface'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between w-full">
+                              <span className="material-symbols-outlined text-[20px]">{cat.icon}</span>
+                              {isSelected && (
+                                <span className="material-symbols-outlined text-[16px] text-primary-container">check_circle</span>
+                              )}
+                            </div>
+                            <span className="text-xs font-semibold leading-tight">
+                              {t(`categories.${cat.id}`) || cat.name}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
 
                     {formData.categoryId === 'others' && (
@@ -705,7 +867,7 @@ export const ReportComplaintPage = () => {
                   </div>
 
                   {/* Priority */}
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <label htmlFor="complaint-priority" className="block text-xs font-semibold text-on-surface">
                       {t('reportComplaint.priorityLabel')}
                     </label>
@@ -720,6 +882,12 @@ export const ReportComplaintPage = () => {
                       <option value="MEDIUM">{t('reportComplaint.priorityMedium')}</option>
                       <option value="LOW">{t('reportComplaint.priorityLow')}</option>
                     </select>
+                    <p className="text-[11px] text-on-surface-variant">
+                      {formData.priority === 'CRITICAL' && t('reportComplaint.priorityHintCritical')}
+                      {formData.priority === 'HIGH' && t('reportComplaint.priorityHintHigh')}
+                      {formData.priority === 'MEDIUM' && t('reportComplaint.priorityHintMedium')}
+                      {formData.priority === 'LOW' && t('reportComplaint.priorityHintLow')}
+                    </p>
                   </div>
                 </div>
               )}
@@ -735,24 +903,24 @@ export const ReportComplaintPage = () => {
                     photos={formData.photos}
                     onChange={(newPhotos) => setFormData({ ...formData, photos: newPhotos })}
                     maxPhotos={5}
-                    allowSampleDemo={true}
+                    allowSampleDemo={false}
                     label={t('reportComplaint.photosLabel')}
                     helperText={t('reportComplaint.photosHelper')}
                   />
 
-                  {/* Calibration-Assisted Defect Measurement (Optional, Never Invents Scale) */}
+                  {/* Calibration-Assisted Defect Measurement (Optional, Separates Pixel vs Physical Scale) */}
                   <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/30 space-y-3" data-testid="defect-measurement-panel">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
                         <h4 className="text-xs font-bold text-on-surface uppercase tracking-wider">
-                          Approximate Defect Measurement (Optional)
+                          {t('reportComplaint.measurementTitle')}
                         </h4>
                         <p className="text-[11px] text-on-surface-variant mt-0.5">
-                          Single photos cannot estimate real-world centimetres without a coplanar reference marker.
+                          {t('reportComplaint.measurementSubtitle')}
                         </p>
                       </div>
                       <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-surface-container text-tertiary shrink-0">
-                        {calibratedEstimate.calibrated ? 'Provisional Calibrated Scale' : 'Visual Only (No Invented Scale)'}
+                        {calibratedEstimate.calibrated ? t('reportComplaint.measurementStatusCalibrated') : t('reportComplaint.measurementStatusUncalibrated')}
                       </span>
                     </div>
 
@@ -803,7 +971,7 @@ export const ReportComplaintPage = () => {
                           className="px-3 py-1.5 rounded-lg bg-primary-container hover:bg-primary text-white text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-60"
                         >
                           <span className="material-symbols-outlined text-[15px]">straighten</span>
-                          <span>{autoMeasuring ? 'Scanning Photo...' : 'Auto-Detect Marker & Defect from Photo'}</span>
+                          <span>{autoMeasuring ? t('reportComplaint.measurementAutoScanning') : t('reportComplaint.measurementAutoBtn')}</span>
                         </button>
                         {autoMeasureNote && (
                           <span className="text-[11px] text-on-surface-variant">{autoMeasureNote}</span>
@@ -866,85 +1034,95 @@ export const ReportComplaintPage = () => {
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                      <div className="space-y-1">
-                        <label className="block font-semibold text-on-surface" htmlFor="calibration-marker-select">
-                          Reference Object in Photo
-                        </label>
-                        <select
-                          id="calibration-marker-select"
-                          value={formData.calibrationReferenceType}
-                          onChange={(e) => setFormData((prev) => ({ ...prev, calibrationReferenceType: e.target.value }))}
-                          className="w-full px-3 py-2 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
-                        >
-                          {CALIBRATION_MARKERS.map((m) => (
-                            <option key={m.id} value={m.id}>{m.label}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {formData.calibrationReferenceType === 'CUSTOM_MARKER' && (
+                    <div className="pt-2 border-t border-outline-variant/20 space-y-2">
+                      <h5 className="text-[11px] font-bold text-on-surface uppercase tracking-wider">
+                        {t('reportComplaint.measurementPhysicalGroupTitle')}
+                      </h5>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                         <div className="space-y-1">
-                          <label className="block font-semibold text-on-surface" htmlFor="custom-marker-cm">
-                            Reference Object Length (cm)
+                          <label className="block font-semibold text-on-surface" htmlFor="calibration-marker-select">
+                            {t('reportComplaint.measurementMarkerSelectLabel')}
                           </label>
-                          <input
-                            id="custom-marker-cm"
-                            type="number"
-                            min="1"
-                            step="0.1"
-                            placeholder="e.g. 30.0"
-                            value={formData.customMarkerCm}
-                            onChange={(e) => setFormData((prev) => ({ ...prev, customMarkerCm: e.target.value }))}
+                          <select
+                            id="calibration-marker-select"
+                            value={formData.calibrationReferenceType}
+                            onChange={(e) => setFormData((prev) => ({ ...prev, calibrationReferenceType: e.target.value }))}
                             className="w-full px-3 py-2 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
-                          />
+                          >
+                            {CALIBRATION_MARKERS.map((m) => (
+                              <option key={m.id} value={m.id}>{m.label}</option>
+                            ))}
+                          </select>
                         </div>
-                      )}
+
+                        {formData.calibrationReferenceType === 'CUSTOM_MARKER' && (
+                          <div className="space-y-1">
+                            <label className="block font-semibold text-on-surface" htmlFor="custom-marker-cm">
+                              {t('reportComplaint.measurementCustomSizeLabel')}
+                            </label>
+                            <input
+                              id="custom-marker-cm"
+                              type="number"
+                              min="1"
+                              step="0.1"
+                              placeholder="e.g. 30.0"
+                              value={formData.customMarkerCm}
+                              onChange={(e) => setFormData((prev) => ({ ...prev, customMarkerCm: e.target.value }))}
+                              className="w-full px-3 py-2 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
+                            />
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {formData.calibrationReferenceType !== 'NONE' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                        <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-on-surface-variant" htmlFor="marker-px">
-                            Marker Span (px)
-                          </label>
-                          <input
-                            id="marker-px"
-                            type="number"
-                            min="10"
-                            placeholder="e.g. 120"
-                            value={formData.markerPixelSpan}
-                            onChange={(e) => setFormData((prev) => ({ ...prev, markerPixelSpan: e.target.value }))}
-                            className="w-full px-3 py-1.5 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-on-surface-variant" htmlFor="defect-len-px">
-                            Defect Length (px)
-                          </label>
-                          <input
-                            id="defect-len-px"
-                            type="number"
-                            min="1"
-                            placeholder="e.g. 240"
-                            value={formData.defectLengthPx}
-                            onChange={(e) => setFormData((prev) => ({ ...prev, defectLengthPx: e.target.value }))}
-                            className="w-full px-3 py-1.5 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-on-surface-variant" htmlFor="defect-wid-px">
-                            Defect Width (px)
-                          </label>
-                          <input
-                            id="defect-wid-px"
-                            type="number"
-                            min="1"
-                            placeholder="e.g. 160"
-                            value={formData.defectWidthPx}
-                            onChange={(e) => setFormData((prev) => ({ ...prev, defectWidthPx: e.target.value }))}
-                            className="w-full px-3 py-1.5 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
-                          />
+                      <div className="pt-2 border-t border-outline-variant/20 space-y-2">
+                        <h5 className="text-[11px] font-bold text-on-surface uppercase tracking-wider">
+                          {t('reportComplaint.measurementPixelGroupTitle')}
+                        </h5>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-semibold text-on-surface-variant" htmlFor="marker-px">
+                              {t('reportComplaint.measurementMarkerPxLabel')}
+                            </label>
+                            <input
+                              id="marker-px"
+                              type="number"
+                              min="10"
+                              placeholder="e.g. 120"
+                              value={formData.markerPixelSpan}
+                              onChange={(e) => setFormData((prev) => ({ ...prev, markerPixelSpan: e.target.value }))}
+                              className="w-full px-3 py-1.5 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-semibold text-on-surface-variant" htmlFor="defect-len-px">
+                              {t('reportComplaint.measurementDefectLenPxLabel')}
+                            </label>
+                            <input
+                              id="defect-len-px"
+                              type="number"
+                              min="1"
+                              placeholder="e.g. 240"
+                              value={formData.defectLengthPx}
+                              onChange={(e) => setFormData((prev) => ({ ...prev, defectLengthPx: e.target.value }))}
+                              className="w-full px-3 py-1.5 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-semibold text-on-surface-variant" htmlFor="defect-wid-px">
+                              {t('reportComplaint.measurementDefectWidPxLabel')}
+                            </label>
+                            <input
+                              id="defect-wid-px"
+                              type="number"
+                              min="1"
+                              placeholder="e.g. 160"
+                              value={formData.defectWidthPx}
+                              onChange={(e) => setFormData((prev) => ({ ...prev, defectWidthPx: e.target.value }))}
+                              className="w-full px-3 py-1.5 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
+                            />
+                          </div>
                         </div>
                       </div>
                     )}
@@ -953,14 +1131,16 @@ export const ReportComplaintPage = () => {
                       <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-bold text-emerald-900">
-                            Provisional Estimate: {calibratedEstimate.estimatedLengthCm} cm &times; {calibratedEstimate.estimatedWidthCm} cm (~{calibratedEstimate.estimatedAreaSqm} m&sup2;)
+                            {calibratedEstimate.estimatedLengthCm} cm &times; {calibratedEstimate.estimatedWidthCm} cm (~{calibratedEstimate.estimatedAreaSqm} m&sup2;)
                           </span>
                           <span className="font-mono text-[11px] text-emerald-800">
-                            Heuristic Confidence: {calibratedEstimate.confidence}%
+                            {t('reportComplaint.measurementCalibratedScaleLabel', {
+                              scale: (calibratedEstimate.knownMarkerCm / Number(formData.markerPixelSpan || 1)).toFixed(3)
+                            })}
                           </span>
                         </div>
                         <p className="text-[11px] text-emerald-800">
-                          Method: {calibratedEstimate.method}. {calibratedEstimate.limitationNote}
+                          {t('reportComplaint.measurementKnownSizeLabel', { cm: calibratedEstimate.knownMarkerCm })} &middot; {calibratedEstimate.limitationNote}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
                           <button
@@ -972,7 +1152,7 @@ export const ReportComplaintPage = () => {
                             }))}
                             className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors"
                           >
-                            Confirm &amp; Apply Approximate Measurement
+                            {t('reportComplaint.measurementApplyBtn')}
                           </button>
                           <button
                             type="button"
@@ -985,7 +1165,7 @@ export const ReportComplaintPage = () => {
                             }))}
                             className="px-3 py-1.5 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-900 text-xs font-semibold transition-colors"
                           >
-                            Reject AI Estimate
+                            {t('reportComplaint.measurementRejectBtn')}
                           </button>
                         </div>
                       </div>
@@ -998,14 +1178,14 @@ export const ReportComplaintPage = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-outline-variant/20 text-xs">
                       <div className="space-y-1">
                         <label className="block text-[11px] font-semibold text-on-surface" htmlFor="confirmed-len-cm">
-                          Citizen-Confirmed Approx. Length (cm)
+                          {t('reportComplaint.measurementConfirmedLenLabel')}
                         </label>
                         <input
                           id="confirmed-len-cm"
                           type="number"
                           min="0"
                           step="0.1"
-                          placeholder="Optional manual entry (cm)"
+                          placeholder="cm"
                           value={formData.citizenConfirmedLengthCm}
                           onChange={(e) => setFormData((prev) => ({ ...prev, citizenConfirmedLengthCm: e.target.value }))}
                           className="w-full px-3 py-1.5 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
@@ -1013,20 +1193,23 @@ export const ReportComplaintPage = () => {
                       </div>
                       <div className="space-y-1">
                         <label className="block text-[11px] font-semibold text-on-surface" htmlFor="confirmed-wid-cm">
-                          Citizen-Confirmed Approx. Width (cm)
+                          {t('reportComplaint.measurementConfirmedWidLabel')}
                         </label>
                         <input
                           id="confirmed-wid-cm"
                           type="number"
                           min="0"
                           step="0.1"
-                          placeholder="Optional manual entry (cm)"
+                          placeholder="cm"
                           value={formData.citizenConfirmedWidthCm}
                           onChange={(e) => setFormData((prev) => ({ ...prev, citizenConfirmedWidthCm: e.target.value }))}
                           className="w-full px-3 py-1.5 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
                         />
                       </div>
                     </div>
+                    <p className="text-[11px] text-tertiary">
+                      {t('reportComplaint.measurementNotVerifiedNotice')}
+                    </p>
                   </div>
 
                   {/* Optional Vision Photo Analysis Layer (Only shown when server feature is enabled) */}
@@ -1220,7 +1403,7 @@ export const ReportComplaintPage = () => {
                     {/* Quick Locality Chips for instant pinpoint & coordinate alignment */}
                     <div className="flex items-center gap-1.5 pt-1 overflow-x-auto pb-0.5">
                       <span className="text-[10px] text-tertiary font-bold uppercase tracking-wider shrink-0">
-                        Quick Localities:
+                        {t('reportComplaint.locationQuickLocalities')}
                       </span>
                       {[
                         'Royapuram',
@@ -1243,33 +1426,12 @@ export const ReportComplaintPage = () => {
                         </button>
                       ))}
                     </div>
-
-                    {formData.categoryId === 'others' && (
-                      <div className="pt-2 space-y-1.5 animate-fade-in">
-                        <label className="block text-xs font-semibold text-on-surface" htmlFor="other-category-desc">
-                          {t('reportComplaint.otherCategoryLabel') || 'Specify Issue Category'} *
-                        </label>
-                        <input
-                          id="other-category-desc"
-                          type="text"
-                          maxLength={200}
-                          required
-                          placeholder={t('reportComplaint.otherCategoryPlaceholder') || 'e.g. Open manhole cover, stray cattle hazard, damaged bus shelter...'}
-                          value={formData.otherCategoryDescription}
-                          onChange={(e) => setFormData({ ...formData, otherCategoryDescription: e.target.value })}
-                          className="w-full px-3.5 py-2.5 bg-surface-container-low rounded-xl text-sm text-on-surface placeholder:text-outline border border-primary-container/40 focus:border-primary-container focus:bg-surface-container-lowest focus:outline-none transition-all"
-                        />
-                        {errors.otherCategoryDescription && (
-                          <p className="text-xs text-error">{errors.otherCategoryDescription}</p>
-                        )}
-                      </div>
-                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1">
                       <label className="block text-xs font-semibold text-on-surface" htmlFor="complaint-ward">
-                        Zone / District / Ward
+                        {t('reportComplaint.locationWardLabel')}
                       </label>
                       <input
                         id="complaint-ward"
@@ -1281,12 +1443,12 @@ export const ReportComplaintPage = () => {
                     </div>
                     <div className="space-y-1">
                       <label className="block text-xs font-semibold text-on-surface" htmlFor="complaint-landmark">
-                        Nearby Landmark (Optional)
+                        {t('reportComplaint.locationLandmarkLabel')}
                       </label>
                       <input
                         id="complaint-landmark"
                         type="text"
-                        placeholder="e.g. Near Metro Station Gate 2"
+                        placeholder={t('reportComplaint.locationLandmarkPlaceholder')}
                         value={formData.landmark}
                         onChange={(e) => setFormData({ ...formData, landmark: e.target.value })}
                         className="w-full px-3.5 py-2.5 bg-surface-container-low rounded-xl text-sm text-on-surface"
@@ -1295,21 +1457,21 @@ export const ReportComplaintPage = () => {
                   </div>
 
                   {/* Coordinates & Accuracy Confirmation */}
-                  <div className="p-3 bg-surface-container-low rounded-xl flex items-center justify-between text-xs text-tertiary border border-outline-variant/30">
+                  <div className="p-3 bg-surface-container-low rounded-xl flex items-center justify-between gap-2 text-xs text-tertiary border border-outline-variant/30">
                     <span className="flex items-center gap-1.5 text-primary-container font-semibold">
                       <span className="material-symbols-outlined text-[16px]">sensors</span>
                       <span>
                         {formData.coordinates?.lat != null && formData.coordinates?.lng != null
-                          ? `Coordinates: ${Number(formData.coordinates.lat).toFixed(5)}° N, ${Number(formData.coordinates.lng).toFixed(5)}° E`
-                          : 'Coordinates: Not selected yet — use GPS, search, or click the map'}
+                          ? `${Number(formData.coordinates.lat).toFixed(5)}° N, ${Number(formData.coordinates.lng).toFixed(5)}° E`
+                          : t('reportComplaint.locationCoordsPending')}
                       </span>
                     </span>
-                    <span className="font-mono text-[11px] text-tertiary">
+                    <span className="font-mono text-[11px] text-tertiary shrink-0">
                       {formData.accuracyMeters
-                        ? `±${formData.accuracyMeters}m accuracy`
+                        ? `±${formData.accuracyMeters}m`
                         : formData.coordinates?.lat != null
-                        ? 'Manual Pinpoint'
-                        : 'Pending'}
+                        ? 'Pin'
+                        : 'Manual'}
                     </span>
                   </div>
 
@@ -1318,10 +1480,13 @@ export const ReportComplaintPage = () => {
                       <span className="material-symbols-outlined text-[18px] text-amber-600 shrink-0 mt-0.5">info</span>
                       <div className="space-y-1">
                         <p className="font-semibold text-amber-950">
-                          Similar active report nearby (#{duplicateWarning.referenceId})
+                          {t('reportComplaint.locationDuplicateTitle', { refId: duplicateWarning.referenceId })}
                         </p>
                         <p className="text-amber-900/80 leading-relaxed">
-                          An active {duplicateWarning.category || 'civic'} issue was recently reported approximately {Math.round(duplicateWarning.distanceMeters)}m from your location. You can still proceed and submit your complaint if this is a separate defect.
+                          {t('reportComplaint.locationDuplicateDesc', {
+                            category: duplicateWarning.category || 'civic',
+                            meters: Math.round(duplicateWarning.distanceMeters || 0)
+                          })}
                         </p>
                       </div>
                     </div>
@@ -1336,11 +1501,11 @@ export const ReportComplaintPage = () => {
                       className="mt-0.5 w-4 h-4 text-[#137A70] rounded border-outline-variant focus:ring-[#137A70]"
                     />
                     <span>
-                      I verify that this location matches the actual on-ground site of the reported infrastructure defect.
+                      {t('reportComplaint.locationConfirmLabel')}
                     </span>
                   </label>
                   {errors.locationConfirmed && (
-                    <p className="text-xs text-error">{errors.locationConfirmed}</p>
+                    <p role="alert" className="text-xs text-error">{errors.locationConfirmed}</p>
                   )}
                 </div>
               )}
@@ -1365,15 +1530,30 @@ export const ReportComplaintPage = () => {
                   )}
 
                   <div className="p-4 rounded-xl bg-surface-container-low space-y-3 border border-outline-variant/30 text-xs">
-                    <div className="flex justify-between items-start">
+                    <div className="flex justify-between items-start gap-2">
                       <div>
                         <span className="text-tertiary block text-[10px] uppercase">{t('reportComplaint.reviewTitle')}</span>
                         <h4 className="font-bold text-sm text-on-surface">{formData.title || t('reportComplaint.untitledDefect')}</h4>
                       </div>
-                      <span className="px-2.5 py-0.5 rounded-full bg-surface-container text-primary-container font-semibold">
-                        {selectedCategoryObj.name}
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-full bg-surface-container text-primary-container font-semibold">
+                          {t(`categories.${selectedCategoryObj.id}`) || selectedCategoryObj.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setCurrentStep(1)}
+                          className="text-[11px] font-semibold text-primary-container hover:underline"
+                        >
+                          {t('reportComplaint.reviewEditBtn')}
+                        </button>
+                      </div>
                     </div>
+
+                    {formData.categoryId === 'others' && formData.otherCategoryDescription && (
+                      <p className="text-[11px] text-on-surface-variant">
+                        <strong>{t('reportComplaint.otherCategoryLabel') || 'Custom Category'}:</strong> {formData.otherCategoryDescription}
+                      </p>
+                    )}
 
                     <div>
                       <span className="text-tertiary block text-[10px] uppercase">{t('reportComplaint.reviewNarrative')}</span>
@@ -1382,38 +1562,75 @@ export const ReportComplaintPage = () => {
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-outline-variant/30">
+                    <div>
+                      <span className="text-tertiary block text-[10px] uppercase">{t('reportComplaint.reviewPriority')}</span>
+                      <span className="font-semibold text-on-surface">{formData.priority}</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-outline-variant/30">
                       <div>
-                        <span className="text-tertiary block text-[10px] uppercase">{t('reportComplaint.reviewLocation')}</span>
+                        <div className="flex items-center justify-between">
+                          <span className="text-tertiary block text-[10px] uppercase">{t('reportComplaint.reviewLocation')}</span>
+                          <button
+                            type="button"
+                            onClick={() => setCurrentStep(3)}
+                            className="text-[11px] font-semibold text-primary-container hover:underline"
+                          >
+                            {t('reportComplaint.reviewEditBtn')}
+                          </button>
+                        </div>
                         <span className="font-semibold text-on-surface">{formData.address}</span>
                       </div>
                       <div>
                         <span className="text-tertiary block text-[10px] uppercase">{t('reportComplaint.step3Title')}</span>
                         <span className="font-mono text-on-surface">
-                          {formData.coordinates.lat.toFixed(4)}° N, {formData.coordinates.lng.toFixed(4)}° E
+                          {formData.coordinates?.lat != null && formData.coordinates?.lng != null
+                            ? `${Number(formData.coordinates.lat).toFixed(4)}° N, ${Number(formData.coordinates.lng).toFixed(4)}° E`
+                            : t('reportComplaint.reviewCoordsPending')}
                         </span>
                       </div>
                     </div>
 
                     {/* Attached Photos Preview */}
                     <div className="pt-2 border-t border-outline-variant/30">
-                      <span className="text-tertiary block text-[10px] uppercase mb-1.5">
-                        {t('reportComplaint.reviewEvidence')} ({formData.photos.length})
-                      </span>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-tertiary block text-[10px] uppercase">
+                          {t('reportComplaint.reviewEvidence')} ({formData.photos.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setCurrentStep(2)}
+                          className="text-[11px] font-semibold text-primary-container hover:underline"
+                        >
+                          {t('reportComplaint.reviewEditBtn')}
+                        </button>
+                      </div>
                       {formData.photos.length > 0 ? (
                         <div className="flex gap-2 overflow-x-auto pb-1">
                           {formData.photos.map((p, idx) => (
                             <img
                               key={idx}
                               src={p.url}
-                              alt="evidence"
+                              alt={p.name || `evidence ${idx + 1}`}
                               className="w-16 h-12 object-cover rounded-lg border border-outline-variant/40 shrink-0"
                             />
                           ))}
                         </div>
                       ) : (
-                        <p className="text-tertiary italic">No photo attached (A default demonstration image will be paired).</p>
+                        <p className="text-tertiary italic">{t('reportComplaint.reviewNoPhotos')}</p>
                       )}
+                    </div>
+
+                    {/* Optional Measurements Summary */}
+                    <div className="pt-2 border-t border-outline-variant/30">
+                      <span className="text-tertiary block text-[10px] uppercase">{t('reportComplaint.reviewMeasurements')}</span>
+                      <span className="text-on-surface">
+                        {formData.citizenConfirmedLengthCm || formData.citizenConfirmedWidthCm
+                          ? `${formData.citizenConfirmedLengthCm || '?'} cm × ${formData.citizenConfirmedWidthCm || '?'} cm`
+                          : calibratedEstimate.calibrated
+                          ? `${calibratedEstimate.estimatedLengthCm} cm × ${calibratedEstimate.estimatedWidthCm} cm (${t('reportComplaint.measurementStatusCalibrated')})`
+                          : t('reportComplaint.reviewMeasurementsNone')}
+                      </span>
                     </div>
 
                     {features.visionEnabled && (
@@ -1488,15 +1705,15 @@ export const ReportComplaintPage = () => {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-primary-container text-[22px]">info</span>
-                  <h3 className="font-title text-sm font-bold text-on-surface">Intake & Verification Notice</h3>
+                  <h3 className="font-title text-sm font-bold text-on-surface">{t('reportComplaint.intakeNoticeTitle')}</h3>
                 </div>
                 <span className="text-[10px] font-bold text-primary-container bg-primary/10 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                  Automated Screening
+                  {t('reportComplaint.intakeNoticeBadge')}
                 </span>
               </div>
 
               <div className="p-3.5 rounded-xl bg-surface-container-low space-y-2 border border-outline-variant/30 text-xs">
-                <span className="text-tertiary block text-[10px] uppercase font-bold">Selected Category</span>
+                <span className="text-tertiary block text-[10px] uppercase font-bold">{t('reportComplaint.intakeNoticeSelectedCategory')}</span>
                 <p className="font-bold text-on-surface flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px] text-primary-container">
                     {selectedCategoryObj.icon}
@@ -1504,7 +1721,7 @@ export const ReportComplaintPage = () => {
                   <span>{selectedCategoryObj.name}</span>
                 </p>
                 <p className="text-[11px] text-on-surface-variant">
-                  Your report will be registered under <strong>{selectedCategoryObj.name}</strong> for departmental routing.
+                  {t('reportComplaint.intakeNoticeRegisteredUnder', { category: selectedCategoryObj.name })}
                 </p>
               </div>
 
@@ -1514,7 +1731,7 @@ export const ReportComplaintPage = () => {
                     rule
                   </span>
                   <p>
-                    <strong className="text-on-surface">Automated Triage:</strong> Upon submission, rule-based screening analyzes title and description keywords to determine hazard priority and route the report to field personnel.
+                    <strong className="text-on-surface">{t('reportComplaint.intakeNoticeAutomatedTriageLabel')}</strong> {t('reportComplaint.intakeNoticeAutomatedTriageDesc')}
                   </p>
                 </div>
 
@@ -1523,7 +1740,7 @@ export const ReportComplaintPage = () => {
                     share_location
                   </span>
                   <p>
-                    <strong className="text-on-surface">Spatial Duplicate Screening:</strong> Checks for active reports within spatial proximity of your coordinates to prevent redundant crew dispatch.
+                    <strong className="text-on-surface">{t('reportComplaint.intakeNoticeSpatialLabel')}</strong> {t('reportComplaint.intakeNoticeSpatialDesc')}
                   </p>
                 </div>
 
@@ -1532,15 +1749,64 @@ export const ReportComplaintPage = () => {
                     verified_user
                   </span>
                   <p>
-                    <strong className="text-on-surface">Officer Adjudication:</strong> All automated recommendations are verified by a municipal operations officer before work order assignment.
+                    <strong className="text-on-surface">{t('reportComplaint.intakeNoticeOfficerLabel')}</strong> {t('reportComplaint.intakeNoticeOfficerDesc')}
                   </p>
                 </div>
               </div>
 
               <div className="pt-2 border-t border-outline-variant/30">
                 <span className="text-[11px] text-tertiary font-mono block">
-                  Deterministic Civic Triage Engine · CivicFix Official Portal
+                  {t('reportComplaint.intakeNoticeFooter')}
                 </span>
+              </div>
+
+              {/* Phase 7: AI & Intelligence Transparency Panel */}
+              <div className="pt-4 border-t border-outline-variant/40 space-y-3" data-testid="ai-transparency-panel">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-title text-xs font-bold text-on-surface uppercase tracking-wider">
+                    {t('reportComplaint.aiTransparencyTitle')}
+                  </h4>
+                  <span className="text-[10px] font-semibold text-primary-container bg-primary/10 px-2 py-0.5 rounded-full">
+                    {t('reportComplaint.aiTransparencyBadge')}
+                  </span>
+                </div>
+
+                <div className="space-y-2 text-[11px]">
+                  {[
+                    { key: 'aiCapTriage', descKey: 'aiCapTriageDesc', status: 'AVAILABLE' },
+                    { key: 'aiCapCategory', descKey: 'aiCapCategoryDesc', status: 'AVAILABLE' },
+                    { key: 'aiCapPriority', descKey: 'aiCapPriorityDesc', status: 'AVAILABLE' },
+                    { key: 'aiCapSpatial', descKey: 'aiCapSpatialDesc', status: 'AVAILABLE' },
+                    { key: 'aiCapMultilingual', descKey: 'aiCapMultilingualDesc', status: 'AVAILABLE' },
+                    {
+                      key: 'aiCapVision',
+                      descKey: 'aiCapVisionDesc',
+                      status: features.visionEnabled ? 'AVAILABLE' : 'DISABLED'
+                    }
+                  ].map((cap) => (
+                    <div key={cap.key} className="p-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-on-surface">{t(`reportComplaint.${cap.key}`)}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
+                            cap.status === 'AVAILABLE'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-slate-100 text-slate-600 border border-slate-200'
+                          }`}
+                        >
+                          {cap.status === 'AVAILABLE'
+                            ? t('reportComplaint.aiStatusAvailable')
+                            : t('reportComplaint.aiStatusDisabled')}
+                        </span>
+                      </div>
+                      <p className="text-on-surface-variant leading-snug">{t(`reportComplaint.${cap.descKey}`)}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <p className="text-[11px] text-tertiary leading-relaxed">
+                  {t('reportComplaint.aiAdvisoryDisclaimer')}
+                </p>
               </div>
             </div>
           </div>

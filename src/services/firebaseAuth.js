@@ -5,6 +5,8 @@ import {
   updateProfile,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   sendPasswordResetEmail,
   confirmPasswordReset,
   sendEmailVerification,
@@ -127,6 +129,18 @@ export const firebaseAuthService = {
     try {
       userCredential = await signInWithPopup(auth, provider);
     } catch (fbErr) {
+      if (
+        fbErr?.code === 'auth/popup-blocked' ||
+        fbErr?.code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem('civicfix_google_redirect_remember', rememberMe ? '1' : '0');
+          }
+        } catch (_) {}
+        await signInWithRedirect(auth, provider);
+        return { redirectInitiated: true };
+      }
       throw new Error(mapFirebaseAuthError(fbErr));
     }
     const firebaseUser = userCredential.user;
@@ -135,6 +149,62 @@ export const firebaseAuthService = {
     }
     const idToken = await firebaseUser.getIdToken();
 
+    const backendUser = await exchangeFirebaseSession(idToken, { rememberMe });
+
+    const liveUser = {
+      id: String(backendUser.id),
+      backendId: String(backendUser.id),
+      name: backendUser.name || firebaseUser.displayName || 'Citizen User',
+      email: backendUser.email || firebaseUser.email || '',
+      phone: backendUser.phone || '',
+      role: backendUser.role || 'CITIZEN',
+      roles: backendUser.roles || [backendUser.role || 'CITIZEN'],
+      department: backendUser.department || '',
+      ward: backendUser.ward || null,
+      district: backendUser.district || null,
+      zone: backendUser.zone || null,
+      profilePhotoUrl: backendUser.profilePhotoUrl || null,
+      trustScore: backendUser.trustScore ?? 90,
+      status: backendUser.accountStatus || 'ACTIVE',
+      isLiveBackend: true,
+      authSource: 'FIREBASE_GOOGLE_SESSION'
+    };
+
+    if (liveUser.status !== 'PENDING_VERIFICATION') {
+      authService.setCurrentUser(liveUser);
+    }
+    return liveUser;
+  },
+
+  /**
+   * Complete Google Sign-In after a signInWithRedirect fallback flow
+   */
+  handleGoogleRedirectResult: async () => {
+    if (!isFirebaseConfigured() || !auth) {
+      return null;
+    }
+    let result;
+    try {
+      result = await getRedirectResult(auth);
+    } catch (fbErr) {
+      throw new Error(mapFirebaseAuthError(fbErr));
+    }
+    if (!result?.user) {
+      return null;
+    }
+    const firebaseUser = result.user;
+    if (!firebaseUser.emailVerified) {
+      throw new Error('Your email address is not verified. Please verify your email before signing in.');
+    }
+    let rememberMe = false;
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        rememberMe = sessionStorage.getItem('civicfix_google_redirect_remember') === '1';
+        sessionStorage.removeItem('civicfix_google_redirect_remember');
+      }
+    } catch (_) {}
+
+    const idToken = await firebaseUser.getIdToken();
     const backendUser = await exchangeFirebaseSession(idToken, { rememberMe });
 
     const liveUser = {
@@ -243,6 +313,62 @@ export const firebaseAuthService = {
   },
 
   /**
+   * Complete Google Sign-In after a signInWithRedirect fallback flow
+   */
+  handleGoogleRedirectResult: async () => {
+    if (!isFirebaseConfigured() || !auth) {
+      return null;
+    }
+    let result;
+    try {
+      result = await getRedirectResult(auth);
+    } catch (fbErr) {
+      throw new Error(mapFirebaseAuthError(fbErr));
+    }
+    if (!result?.user) {
+      return null;
+    }
+    const firebaseUser = result.user;
+    if (!firebaseUser.emailVerified) {
+      throw new Error('Your email address is not verified. Please verify your email before signing in.');
+    }
+    let rememberMe = false;
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        rememberMe = sessionStorage.getItem('civicfix_google_redirect_remember') === '1';
+        sessionStorage.removeItem('civicfix_google_redirect_remember');
+      }
+    } catch (_) {}
+
+    const idToken = await firebaseUser.getIdToken();
+    const backendUser = await exchangeFirebaseSession(idToken, { rememberMe });
+
+    const liveUser = {
+      id: String(backendUser.id),
+      backendId: String(backendUser.id),
+      name: backendUser.name || firebaseUser.displayName || 'Citizen User',
+      email: backendUser.email || firebaseUser.email || '',
+      phone: backendUser.phone || '',
+      role: backendUser.role || 'CITIZEN',
+      roles: backendUser.roles || [backendUser.role || 'CITIZEN'],
+      department: backendUser.department || '',
+      ward: backendUser.ward || null,
+      district: backendUser.district || null,
+      zone: backendUser.zone || null,
+      profilePhotoUrl: backendUser.profilePhotoUrl || null,
+      trustScore: backendUser.trustScore ?? 90,
+      status: backendUser.accountStatus || 'ACTIVE',
+      isLiveBackend: true,
+      authSource: 'FIREBASE_GOOGLE_SESSION'
+    };
+
+    if (liveUser.status !== 'PENDING_VERIFICATION') {
+      authService.setCurrentUser(liveUser);
+    }
+    return liveUser;
+  },
+
+  /**
    * Register a new Citizen account with Firebase Email/Password, then establish Spring Boot session
    */
   registerCitizen: async ({ email, password, name, ward, phone }) => {
@@ -285,23 +411,32 @@ export const firebaseAuthService = {
       }
     }
 
-    // Send Firebase email verification to citizen
+    // 2. Retrieve Firebase ID token and register citizen in Spring Boot backend
+    // Roll back orphaned Firebase user if backend registration fails (e.g., phone conflict or network error)
+    let backendUser;
+    try {
+      const idToken = await firebaseUser.getIdToken();
+      const response = await apiClient.auth.createFirebaseSession(idToken, {
+        name: name?.trim(),
+        ward: ward?.trim(),
+        phone: phone?.trim()
+      });
+      backendUser = response?.data || response;
+    } catch (backendErr) {
+      try {
+        await firebaseUser.delete();
+      } catch (deleteErr) {
+        console.warn('[Firebase Auth] Cleanup of incomplete registration user failed:', deleteErr?.message);
+      }
+      throw backendErr;
+    }
+
+    // Send Firebase email verification to citizen only after backend account creation succeeds
     try {
       await sendEmailVerification(firebaseUser);
     } catch (err) {
       console.warn('[Firebase Auth] Verification email dispatch note:', err.message);
     }
-
-    // 2. Retrieve Firebase ID token
-    const idToken = await firebaseUser.getIdToken();
-
-    // 3. Send ID token + registration metadata to Spring Boot backend
-    const response = await apiClient.auth.createFirebaseSession(idToken, {
-      name: name?.trim(),
-      ward: ward?.trim(),
-      phone: phone?.trim()
-    });
-    const backendUser = response?.data || response;
 
     // 4. Update in-memory session state
     const liveUser = {
@@ -318,6 +453,62 @@ export const firebaseAuthService = {
       status: backendUser.accountStatus || 'ACTIVE',
       isLiveBackend: true,
       authSource: 'FIREBASE_SESSION'
+    };
+
+    if (liveUser.status !== 'PENDING_VERIFICATION') {
+      authService.setCurrentUser(liveUser);
+    }
+    return liveUser;
+  },
+
+  /**
+   * Complete Google Sign-In after a signInWithRedirect fallback flow
+   */
+  handleGoogleRedirectResult: async () => {
+    if (!isFirebaseConfigured() || !auth) {
+      return null;
+    }
+    let result;
+    try {
+      result = await getRedirectResult(auth);
+    } catch (fbErr) {
+      throw new Error(mapFirebaseAuthError(fbErr));
+    }
+    if (!result?.user) {
+      return null;
+    }
+    const firebaseUser = result.user;
+    if (!firebaseUser.emailVerified) {
+      throw new Error('Your email address is not verified. Please verify your email before signing in.');
+    }
+    let rememberMe = false;
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        rememberMe = sessionStorage.getItem('civicfix_google_redirect_remember') === '1';
+        sessionStorage.removeItem('civicfix_google_redirect_remember');
+      }
+    } catch (_) {}
+
+    const idToken = await firebaseUser.getIdToken();
+    const backendUser = await exchangeFirebaseSession(idToken, { rememberMe });
+
+    const liveUser = {
+      id: String(backendUser.id),
+      backendId: String(backendUser.id),
+      name: backendUser.name || firebaseUser.displayName || 'Citizen User',
+      email: backendUser.email || firebaseUser.email || '',
+      phone: backendUser.phone || '',
+      role: backendUser.role || 'CITIZEN',
+      roles: backendUser.roles || [backendUser.role || 'CITIZEN'],
+      department: backendUser.department || '',
+      ward: backendUser.ward || null,
+      district: backendUser.district || null,
+      zone: backendUser.zone || null,
+      profilePhotoUrl: backendUser.profilePhotoUrl || null,
+      trustScore: backendUser.trustScore ?? 90,
+      status: backendUser.accountStatus || 'ACTIVE',
+      isLiveBackend: true,
+      authSource: 'FIREBASE_GOOGLE_SESSION'
     };
 
     if (liveUser.status !== 'PENDING_VERIFICATION') {

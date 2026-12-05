@@ -117,23 +117,25 @@ public class AdminService {
                 : null;
 
         Specification<User> spec = (root, query, cb) -> {
-            query.distinct(true);
+            if (targetRole != null && query.getResultType() != Long.class && query.getResultType() != long.class) {
+                query.distinct(true);
+            }
             List<Predicate> predicates = new ArrayList<>();
             if (targetRole != null) {
                 Join<User, Role> rolesJoin = root.join("roles", JoinType.INNER);
                 predicates.add(cb.equal(rolesJoin.get("name"), targetRole));
             }
             if (statusTrimmed != null) {
-                predicates.add(cb.equal(cb.lower(root.get("accountStatus")), statusTrimmed));
+                predicates.add(cb.equal(cb.lower(cb.coalesce(root.get("accountStatus"), "")), statusTrimmed));
             }
             if (searchTrimmed != null) {
                 String pattern = "%" + searchTrimmed + "%";
                 predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("fullName")), pattern),
-                        cb.like(cb.lower(root.get("email")), pattern),
-                        cb.like(cb.lower(root.get("phone")), pattern),
-                        cb.like(cb.lower(root.get("ward")), pattern),
-                        cb.like(cb.lower(root.get("department")), pattern)
+                        cb.like(cb.lower(cb.coalesce(root.get("fullName"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("email"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("phone"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("ward"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("department"), "")), pattern)
                 ));
             }
             return cb.and(predicates.toArray(new Predicate[0]));

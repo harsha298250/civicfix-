@@ -117,7 +117,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneralException(Exception ex, WebRequest req) {
-        log.error("Internal server error: ", ex);
+        String reqId = org.slf4j.MDC.get("requestId");
+        log.error("Internal server error [requestId={}]: ", reqId != null ? reqId : "unknown", ex);
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An internal server error occurred. Please contact municipal system administration.", req);
     }
 

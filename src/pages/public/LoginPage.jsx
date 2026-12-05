@@ -36,6 +36,28 @@ export const LoginPage = () => {
       .catch(() => {
         if (mounted) setBackendStatus({ checked: true, online: false });
       });
+
+    if (firebaseAuthService.isConfigured() && typeof firebaseAuthService.handleGoogleRedirectResult === 'function') {
+      setGoogleLoading(true);
+      firebaseAuthService.handleGoogleRedirectResult()
+        .then((user) => {
+          if (!mounted || !user) return;
+          setCurrentUser(user);
+          showToast(`Welcome back, ${user.name}! (Signed in with Firebase Google)`, 'success');
+          if (user.role === 'OFFICER') navigate('/officer/dashboard');
+          else if (user.role === 'SUPERVISOR') navigate('/supervisor/escalations');
+          else if (user.role === 'WORKER') navigate('/worker/dashboard');
+          else if (user.role === 'ADMIN') navigate('/admin/dashboard');
+          else navigate('/citizen/dashboard');
+        })
+        .catch((err) => {
+          if (mounted) setErrorMsg(err.message || 'Google sign-in failed. Please try again.');
+        })
+        .finally(() => {
+          if (mounted) setGoogleLoading(false);
+        });
+    }
+
     return () => { mounted = false; };
   }, []);
 
@@ -100,6 +122,9 @@ export const LoginPage = () => {
       setResendStatus(null);
       try {
         const user = await firebaseAuthService.signInWithGoogle(rememberMe);
+        if (user?.redirectInitiated) {
+          return;
+        }
         setCurrentUser(user);
         showToast(`Welcome back, ${user.name}! (Signed in with Firebase Google)`, 'success');
 
@@ -180,6 +205,24 @@ export const LoginPage = () => {
 
     try {
       const user = await authService.login(identifier.trim(), password, rememberMe);
+      const isStaffRole = ['OFFICER', 'SUPERVISOR', 'WORKER', 'ADMIN'].includes(user.role);
+
+      if (selectedRole === 'CITIZEN' && isStaffRole) {
+        await authService.logout();
+        setCurrentUser(null);
+        setSelectedRole('OFFICER');
+        setErrorMsg(`This account is registered as Municipal Staff (${user.role}). Please sign in using the Municipal Staff tab.`);
+        return;
+      }
+
+      if (selectedRole === 'OFFICER' && !isStaffRole) {
+        await authService.logout();
+        setCurrentUser(null);
+        setSelectedRole('CITIZEN');
+        setErrorMsg('This account is registered as a Resident Citizen. Please sign in using the Resident Citizen tab.');
+        return;
+      }
+
       setCurrentUser(user);
       const modeLabel = (user.authSource && user.authSource.includes('FIREBASE'))
         ? ' (Firebase Authenticated)'
@@ -254,7 +297,7 @@ export const LoginPage = () => {
     } catch (err) {
       setResendStatus({
         type: 'error',
-        message: 'Unable to send verification email. Please try again later.'
+        message: err?.message || 'Unable to send verification email. Please try again later.'
       });
     } finally {
       setResending(false);

@@ -18,9 +18,13 @@ export const ImageUploadManager = ({
 }) => {
   const fileInputRef = useRef(null);
   const mobileCameraInputRef = useRef(null);
+  const replaceInputRef = useRef(null);
+  const replaceIndexRef = useRef(null);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const cameraStreamRef = useRef(null);
+
+  const [isDragging, setIsDragging] = useState(false);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraStream, setCameraStream] = useState(null);
@@ -137,6 +141,61 @@ export const ImageUploadManager = ({
   // Trigger mobile direct camera
   const handleOpenMobileCamera = () => {
     if (mobileCameraInputRef.current) mobileCameraInputRef.current.click();
+  };
+
+  // Replace an existing photo at index
+  const handleTriggerReplace = (idx) => {
+    replaceIndexRef.current = idx;
+    if (replaceInputRef.current) replaceInputRef.current.click();
+  };
+
+  const handleReplaceFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    const targetIdx = replaceIndexRef.current;
+    if (replaceInputRef.current) replaceInputRef.current.value = '';
+    replaceIndexRef.current = null;
+    if (!file || targetIdx == null || targetIdx < 0 || targetIdx >= photos.length) return;
+
+    setValidationError('');
+    const isAllowedType =
+      ALLOWED_MIME_TYPES.includes(file.type.toLowerCase()) || file.type.startsWith('image/');
+    if (!isAllowedType) {
+      setValidationError('Only image files (JPG, PNG, WebP) are accepted.');
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setValidationError(`Selected file exceeds the maximum allowed size of ${MAX_FILE_SIZE_MB}MB.`);
+      return;
+    }
+
+    const compressedItem = await compressAndNormalizeImage(file);
+    const updated = photos.map((p, idx) =>
+      idx === targetIdx
+        ? { id: `img_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`, ...compressedItem }
+        : p
+    );
+    onChange(updated);
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (photos.length < maxPhotos) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (e.dataTransfer?.files?.length) {
+      processFiles(e.dataTransfer.files);
+    }
   };
 
   // Connect active camera stream to video element whenever modal is open
@@ -512,14 +571,26 @@ export const ImageUploadManager = ({
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => handleRemovePhoto(item.id)}
-                  className="absolute top-2 right-2 w-7 h-7 bg-red-600/90 hover:bg-red-700 text-white rounded-full flex items-center justify-center shadow-md transition-colors z-20"
-                  title="Remove photograph"
-                >
-                  <span className="material-symbols-outlined text-[16px]">close</span>
-                </button>
+                <div className="absolute top-2 right-2 flex items-center gap-1 z-20">
+                  <button
+                    type="button"
+                    onClick={() => handleTriggerReplace(idx)}
+                    className="w-7 h-7 bg-slate-900/80 hover:bg-slate-900 text-white rounded-full flex items-center justify-center shadow-md transition-colors"
+                    title="Replace photograph"
+                    aria-label={`Replace photograph ${idx + 1}`}
+                  >
+                    <span className="material-symbols-outlined text-[15px]">swap_horiz</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePhoto(item.id)}
+                    className="w-7 h-7 bg-red-600/90 hover:bg-red-700 text-white rounded-full flex items-center justify-center shadow-md transition-colors"
+                    title="Remove photograph"
+                    aria-label={`Remove photograph ${idx + 1}`}
+                  >
+                    <span className="material-symbols-outlined text-[16px]">close</span>
+                  </button>
+                </div>
 
                 <div className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/70 backdrop-blur-xs text-white text-[10px] font-mono z-20">
                   #{idx + 1}
@@ -558,18 +629,42 @@ export const ImageUploadManager = ({
       ) : (
         <div
           onClick={handleOpenFileDialog}
-          className="border-2 border-dashed border-outline-variant/60 hover:border-primary-container rounded-2xl p-6 text-center cursor-pointer transition-all hover:bg-surface-container-low/40 group"
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleOpenFileDialog();
+            }
+          }}
+          className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all group ${
+            isDragging
+              ? 'border-primary-container bg-primary/5'
+              : 'border-outline-variant/60 hover:border-primary-container hover:bg-surface-container-low/40'
+          }`}
         >
           <div className="w-12 h-12 rounded-2xl bg-surface-container-low text-primary-container flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
             <span className="material-symbols-outlined text-2xl">add_a_photo</span>
           </div>
-          <p className="text-sm font-semibold text-on-surface">Click to select photos or use camera</p>
-          <p className="text-xs text-on-surface-variant mt-1">Supports PNG, JPG, WebP up to 10MB each</p>
+          <p className="text-sm font-semibold text-on-surface">Drag & drop photos here, click to browse, or use camera</p>
+          <p className="text-xs text-on-surface-variant mt-1">Supports PNG, JPG, WebP up to {MAX_FILE_SIZE_MB}MB each (max {maxPhotos} images)</p>
           <p className="text-[11px] text-tertiary mt-2">
             Selected photos are held in browser memory as File objects and prepared for backend multipart transmission.
           </p>
         </div>
       )}
+
+      {/* Hidden input for replacing an existing photograph */}
+      <input
+        ref={replaceInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleReplaceFileChange}
+        className="hidden"
+      />
 
       {/* Live Camera Stream Modal (Desktop / Browser) */}
       {cameraActive && (

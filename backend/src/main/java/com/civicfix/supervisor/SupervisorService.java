@@ -339,10 +339,11 @@ public class SupervisorService {
             throw new ForbiddenException("Authentication required.");
         }
         boolean isAdmin = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        boolean isOfficer = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_OFFICER"));
         boolean hasCrossDept = principal.hasActiveCrossDepartmentAccess();
 
         String effectiveDept = null;
-        if (isAdmin || hasCrossDept) {
+        if (isAdmin || isOfficer || hasCrossDept) {
             effectiveDept = (departmentFilter != null && !departmentFilter.isBlank() && !departmentFilter.equalsIgnoreCase("ALL"))
                     ? departmentFilter.trim() : null;
         } else {
@@ -363,6 +364,9 @@ public class SupervisorService {
             workers = userRepository.findActiveUsersByRoleNameAndDepartment(RoleName.WORKER, effectiveDept);
         } else {
             workers = userRepository.findActiveUsersByRoleName(RoleName.WORKER);
+        }
+        if (workers == null) {
+            return List.of();
         }
 
         return workers.stream()

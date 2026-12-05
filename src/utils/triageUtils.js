@@ -75,31 +75,74 @@ export function mapBackendCategoryToFrontendId(cat) {
 }
 
 /**
+ * Analyzes citizen-entered title and narrative for deterministic keyword-based
+ * category suggestions. Never invents a category or confidence percentage for
+ * meaningless, unrelated, or too-short inputs.
+ */
+export function analyzeComplaintText(text) {
+  if (!text || typeof text !== 'string' || text.trim().length < 3) {
+    return {
+      categoryId: null,
+      matchedKeywords: [],
+      isConfident: false,
+      alternatives: [],
+      reasonCode: 'TOO_SHORT'
+    };
+  }
+
+  const lower = text.toLowerCase();
+  const scored = [];
+
+  for (const cat of CATEGORY_LEXICON) {
+    let score = 0;
+    const matched = [];
+    for (const kw of cat.keywords) {
+      const kwLower = kw.toLowerCase();
+      if (lower.includes(kwLower)) {
+        score += kwLower.includes(' ') ? 3 : 2;
+        if (!matched.includes(kw)) {
+          matched.push(kw);
+        }
+      }
+    }
+    if (score > 0) {
+      scored.push({ id: cat.id, score, matchedKeywords: matched });
+    }
+  }
+
+  if (scored.length === 0) {
+    return {
+      categoryId: null,
+      matchedKeywords: [],
+      isConfident: false,
+      alternatives: [],
+      reasonCode: 'NO_MATCH'
+    };
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  const top = scored[0];
+  const second = scored[1] || null;
+  const isAmbiguous = Boolean(second && second.score === top.score);
+  const alternatives = scored.slice(1, 3).map((s) => s.id);
+
+  return {
+    categoryId: isAmbiguous ? null : top.id,
+    matchedKeywords: top.matchedKeywords.slice(0, 4),
+    isConfident: !isAmbiguous && top.score >= 2,
+    alternatives: isAmbiguous ? [top.id, second.id, ...alternatives].filter((v, i, a) => a.indexOf(v) === i).slice(0, 3) : alternatives,
+    reasonCode: isAmbiguous ? 'AMBIGUOUS' : 'MATCHED'
+  };
+}
+
+/**
  * Suggests the best defect category given user-entered title and narrative.
  * Evaluates both English and Tamil keywords.
  * Returns category id string or null if no confident keyword match.
  */
 export function suggestCategoryFromText(text) {
-  if (!text || typeof text !== 'string') return null;
-  const lower = text.toLowerCase();
-
-  let bestCat = null;
-  let maxMatches = 0;
-
-  for (const cat of CATEGORY_LEXICON) {
-    let matchCount = 0;
-    for (const kw of cat.keywords) {
-      if (lower.includes(kw.toLowerCase())) {
-        matchCount += kw.includes(' ') ? 3 : 2;
-      }
-    }
-    if (matchCount > maxMatches) {
-      maxMatches = matchCount;
-      bestCat = cat.id;
-    }
-  }
-
-  return maxMatches > 0 ? bestCat : null;
+  const analysis = analyzeComplaintText(text);
+  return analysis.isConfident ? analysis.categoryId : null;
 }
 
 /**
