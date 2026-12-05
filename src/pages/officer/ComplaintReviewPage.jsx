@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
-import { officerService, VERIFIED_FIELD_WORKERS } from '../../services/officerService.js';
+import { officerService } from '../../services/officerService.js';
 import { apiClient } from '../../services/apiClient.js';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { PriorityBadge } from '../../components/common/PriorityBadge';
@@ -80,7 +80,10 @@ export const ComplaintReviewPage = () => {
   const [isUnauthorized, setIsUnauthorized] = useState(false);
 
   // Assignment form state
-  const [selectedWorkerId, setSelectedWorkerId] = useState('00000000-0000-0000-0000-000000000003'); // Marcus Chen
+  const [availableWorkers, setAvailableWorkers] = useState([]);
+  const [loadingWorkers, setLoadingWorkers] = useState(true);
+  const [workersError, setWorkersError] = useState(null);
+  const [selectedWorkerId, setSelectedWorkerId] = useState('');
   const [dispatchNotes, setDispatchNotes] = useState('Immediate hydraulic roller compaction required due to transit bus lane traffic.');
   const [slaWindow, setSlaWindow] = useState('48 Hours');
   const [assigning, setAssigning] = useState(false);
@@ -186,6 +189,30 @@ export const ComplaintReviewPage = () => {
       setLoadingDuplicates(false);
     }
   };
+
+  useEffect(() => {
+    let active = true;
+    setLoadingWorkers(true);
+    setWorkersError(null);
+    officerService.getFieldWorkers()
+      .then((list) => {
+        if (!active) return;
+        const workers = Array.isArray(list) ? list : [];
+        setAvailableWorkers(workers);
+        if (workers.length > 0) {
+          setSelectedWorkerId((prev) => prev || workers[0].id);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAvailableWorkers([]);
+        setWorkersError(err?.message || 'Unable to load active field workers.');
+      })
+      .finally(() => {
+        if (active) setLoadingWorkers(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const fetchComplaintDetail = useCallback(async () => {
     if (!complaintId) {
@@ -1435,35 +1462,51 @@ export const ComplaintReviewPage = () => {
                   Select Rapid Maintenance Crew *
                 </label>
                 <div className="space-y-2">
-                  {VERIFIED_FIELD_WORKERS.map((worker) => (
-                    <label
-                      key={worker.id}
-                      className={`block p-3.5 rounded-xl border cursor-pointer transition-all ${
-                        selectedWorkerId === worker.id
-                          ? 'border-primary-container bg-surface-container-low ring-1 ring-primary-container shadow-sm'
-                          : 'border-outline-variant/40 hover:bg-surface-container-low/40'
-                      }`}
-                    >
-                      <div className="flex items-start gap-2.5">
-                        <input
-                          type="radio"
-                          name="workerRadio"
-                          value={worker.id}
-                          checked={selectedWorkerId === worker.id}
-                          onChange={() => setSelectedWorkerId(worker.id)}
-                          className="mt-1 text-primary-container accent-primary-container"
-                        />
-                        <div className="flex-1 min-w-0 text-xs">
-                          <div className="flex justify-between items-center">
-                            <span className="font-bold text-on-surface">{worker.name}</span>
-                            <span className="text-[10px] text-emerald-600 font-semibold">{worker.status}</span>
+                  {loadingWorkers ? (
+                    <div className="p-3 rounded-xl bg-surface-container-low text-xs text-on-surface-variant">
+                      Loading active field workers...
+                    </div>
+                  ) : workersError ? (
+                    <div className="p-3 rounded-xl bg-error-container/20 border border-error/30 text-xs text-error">
+                      {workersError}
+                    </div>
+                  ) : availableWorkers.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                      No ACTIVE field technicians are currently provisioned.
+                    </div>
+                  ) : (
+                    availableWorkers.map((worker) => (
+                      <label
+                        key={worker.id}
+                        className={`block p-3.5 rounded-xl border cursor-pointer transition-all ${
+                          selectedWorkerId === worker.id
+                            ? 'border-primary-container bg-surface-container-low ring-1 ring-primary-container shadow-sm'
+                            : 'border-outline-variant/40 hover:bg-surface-container-low/40'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <input
+                            type="radio"
+                            name="workerRadio"
+                            value={worker.id}
+                            checked={selectedWorkerId === worker.id}
+                            onChange={() => setSelectedWorkerId(worker.id)}
+                            className="mt-1 text-primary-container accent-primary-container"
+                          />
+                          <div className="flex-1 min-w-0 text-xs">
+                            <div className="flex justify-between items-center">
+                              <span className="font-bold text-on-surface">{worker.name}</span>
+                              <span className="text-[10px] text-emerald-600 font-semibold">{worker.status}</span>
+                            </div>
+                            <p className="text-tertiary mt-0.5">{worker.unit || worker.department}</p>
+                            <p className="text-[11px] text-on-surface-variant font-code mt-0.5">
+                              {worker.activeOrdersCount ?? 0} active orders
+                            </p>
                           </div>
-                          <p className="text-tertiary mt-0.5">{worker.unit || worker.department}</p>
-                          <p className="text-[11px] text-on-surface-variant font-code mt-0.5">{worker.rig || 'Mobile Response Van'}</p>
                         </div>
-                      </div>
-                    </label>
-                  ))}
+                      </label>
+                    ))
+                  )}
                 </div>
               </div>
 

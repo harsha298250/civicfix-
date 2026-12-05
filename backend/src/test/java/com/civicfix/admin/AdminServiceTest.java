@@ -96,7 +96,7 @@ class AdminServiceTest {
     @DisplayName("getUsers returns sanitized profiles and NEVER exposes password_hash")
     void testGetUsers_NeverReturnsPasswordHash() {
         Page<User> page = new PageImpl<>(List.of(sampleUser));
-        when(userRepository.findUsersWithFilters(eq(RoleName.OFFICER), eq("ACTIVE"), any(), any()))
+        when(userRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(page);
 
         Page<AdminUserResponse> result = adminService.getUsers("OFFICER", "ACTIVE", null, PageRequest.of(0, 10));

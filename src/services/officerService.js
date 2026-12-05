@@ -132,10 +132,29 @@ export const officerService = {
   },
 
   /**
-   * Retrieve eligible field workers for dispatch
+   * Retrieve live eligible ACTIVE field workers from authoritative PostgreSQL directory.
    */
-  getFieldWorkers: async () => {
-    return [...VERIFIED_FIELD_WORKERS];
+  getFieldWorkers: async (department) => {
+    const res = await apiClient.officer.getWorkers(department);
+    const list = res?.data || res;
+    if (!Array.isArray(list)) {
+      return [];
+    }
+    return list
+      .filter((w) => !w.accountStatus || String(w.accountStatus).toUpperCase() === 'ACTIVE')
+      .map((w) => ({
+        id: String(w.id),
+        name: w.fullName || w.name || 'Field Technician',
+        email: w.email || '',
+        phone: w.phone || '',
+        role: 'WORKER',
+        department: w.department || 'Municipal Field Ops',
+        ward: w.ward || '',
+        unit: w.department || w.ward || 'Municipal Field Ops',
+        status: w.accountStatus || w.status || 'ACTIVE',
+        activeOrdersCount: w.activeOrdersCount ?? 0,
+        overdueOrdersCount: w.overdueOrdersCount ?? 0,
+      }));
   },
 
   /**

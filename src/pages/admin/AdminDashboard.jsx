@@ -21,19 +21,44 @@ export const AdminDashboard = () => {
     setLoading(true);
     setError(null);
     try {
-      const [summaryRes, usersRes, logsRes, analyticsRes] = await Promise.all([
+      const [summaryRes, usersRes, logsRes, analyticsRes] = await Promise.allSettled([
         adminService.getDashboardSummary(),
         adminService.getUsers({ size: 6 }),
         adminService.getAuditLogs({ size: 5 }),
-        officerService.getAnalyticsSummary().catch(e => {
-          console.warn('Could not fetch officer analytics for admin dashboard:', e);
-          return null;
-        })
+        officerService.getAnalyticsSummary(),
       ]);
-      setSummary(summaryRes);
-      setRecentUsers(usersRes?.content || []);
-      setRecentLogs(logsRes?.content || []);
-      setAnalytics(analyticsRes);
+
+      const failures = [];
+      if (summaryRes.status === 'fulfilled') {
+        setSummary(summaryRes.value);
+      } else {
+        setSummary(null);
+        failures.push(summaryRes.reason?.message || 'summary unavailable');
+      }
+
+      if (usersRes.status === 'fulfilled') {
+        setRecentUsers(usersRes.value?.content || []);
+      } else {
+        setRecentUsers([]);
+        failures.push(usersRes.reason?.message || 'users unavailable');
+      }
+
+      if (logsRes.status === 'fulfilled') {
+        setRecentLogs(logsRes.value?.content || []);
+      } else {
+        setRecentLogs([]);
+        failures.push(logsRes.reason?.message || 'audit logs unavailable');
+      }
+
+      if (analyticsRes.status === 'fulfilled') {
+        setAnalytics(analyticsRes.value);
+      } else {
+        setAnalytics(null);
+      }
+
+      if (failures.length > 0) {
+        setError(`Partial telemetry failure: ${failures[0]}`);
+      }
     } catch (err) {
       console.error('Failed to load admin dashboard telemetry:', err);
       setError(err?.message || 'Cannot load administrative dashboard telemetry from server.');
@@ -160,7 +185,7 @@ export const AdminDashboard = () => {
                   <span className="text-xs font-bold text-tertiary uppercase tracking-normal">{t('adminDashboard.totalUsers', 'Total Users')}</span>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="font-display text-3xl font-extrabold text-on-surface">
-                      {summary?.totalUsers ?? 0}
+                      {summary ? (summary.totalUsers ?? 0) : 'Unavailable'}
                     </span>
                     <span className="font-code text-xs text-primary-container font-semibold">PostgreSQL</span>
                   </div>
@@ -181,7 +206,7 @@ export const AdminDashboard = () => {
                   <span className="text-xs font-bold text-tertiary uppercase tracking-normal">{t('adminDashboard.pendingApprovals', 'Pending Vetting')}</span>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className={`font-display text-3xl font-extrabold ${(summary?.pendingApprovalCount ?? 0) > 0 ? 'text-amber-600' : 'text-on-surface'}`}>
-                      {summary?.pendingApprovalCount ?? 0}
+                      {summary ? (summary.pendingApprovalCount ?? 0) : 'Unavailable'}
                     </span>
                     <span className={`font-code text-xs font-semibold ${(summary?.pendingApprovalCount ?? 0) > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
                       {(summary?.pendingApprovalCount ?? 0) > 0 ? 'Requires Action' : 'All Vetted'}

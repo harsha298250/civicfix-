@@ -91,6 +91,10 @@ firebase:
   credentials-path: ${FIREBASE_CREDENTIALS_PATH:/etc/secrets/civicfix-firebase-admin.json}
   credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
 
+auth:
+  password-reset:
+    app-base-url: ${AUTH_PASSWORD_RESET_APP_BASE_URL:https://civicfix-frontend-qkgw.onrender.com}
+
 logging:
   level:
     com.civicfix: INFO

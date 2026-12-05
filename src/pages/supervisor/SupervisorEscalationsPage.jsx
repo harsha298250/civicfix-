@@ -114,11 +114,11 @@ export const SupervisorEscalationsPage = () => {
         if (Array.isArray(workers) && workers.length > 0) {
           setAvailableWorkers(workers);
         } else {
-          setAvailableWorkers(VERIFIED_FIELD_WORKERS);
+          setAvailableWorkers([]);
         }
       } catch (err) {
-        console.warn('Could not fetch dynamic workers from backend; using seed list:', err);
-        setAvailableWorkers(VERIFIED_FIELD_WORKERS);
+        console.warn('Could not fetch dynamic workers from backend:', err);
+        setAvailableWorkers([]);
       }
     };
     loadWorkers();

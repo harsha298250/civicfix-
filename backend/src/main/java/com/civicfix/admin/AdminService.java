@@ -16,8 +16,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -105,10 +110,36 @@ public class AdminService {
             }
         }
 
-        String searchTrimmed = (search != null && !search.isBlank()) ? search.trim() : null;
-        String statusTrimmed = (status != null && !status.isBlank() && !status.equalsIgnoreCase("ALL")) ? status.trim() : null;
+        final RoleName targetRole = roleName;
+        String searchTrimmed = (search != null && !search.isBlank()) ? search.trim().toLowerCase(Locale.ROOT) : null;
+        String statusTrimmed = (status != null && !status.isBlank() && !status.equalsIgnoreCase("ALL"))
+                ? status.trim().toLowerCase(Locale.ROOT)
+                : null;
 
-        Page<User> users = userRepository.findUsersWithFilters(roleName, statusTrimmed, searchTrimmed, pageable);
+        Specification<User> spec = (root, query, cb) -> {
+            query.distinct(true);
+            List<Predicate> predicates = new ArrayList<>();
+            if (targetRole != null) {
+                Join<User, Role> rolesJoin = root.join("roles", JoinType.INNER);
+                predicates.add(cb.equal(rolesJoin.get("name"), targetRole));
+            }
+            if (statusTrimmed != null) {
+                predicates.add(cb.equal(cb.lower(root.get("accountStatus")), statusTrimmed));
+            }
+            if (searchTrimmed != null) {
+                String pattern = "%" + searchTrimmed + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("fullName")), pattern),
+                        cb.like(cb.lower(root.get("email")), pattern),
+                        cb.like(cb.lower(root.get("phone")), pattern),
+                        cb.like(cb.lower(root.get("ward")), pattern),
+                        cb.like(cb.lower(root.get("department")), pattern)
+                ));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<User> users = userRepository.findAll(spec, pageable);
         return users.map(u -> {
             AdminUserResponse resp = AdminUserResponse.fromEntity(u);
             if (u.getRoles() != null && u.getRoles().stream().anyMatch(r -> r.getName() == RoleName.WORKER)) {
@@ -270,10 +301,37 @@ public class AdminService {
             OffsetDateTime endDate,
             Pageable pageable
     ) {
-        String actionTrimmed = (action != null && !action.isBlank() && !action.equalsIgnoreCase("ALL")) ? action.trim() : null;
-        String actorTrimmed = (actor != null && !actor.isBlank()) ? actor.trim() : null;
+        String actionTrimmed = (action != null && !action.isBlank() && !action.equalsIgnoreCase("ALL"))
+                ? action.trim().toLowerCase(Locale.ROOT)
+                : null;
+        String actorTrimmed = (actor != null && !actor.isBlank()) ? actor.trim().toLowerCase(Locale.ROOT) : null;
 
-        Page<AuditLog> logs = auditLogRepository.findLogsWithFilters(actionTrimmed, actorTrimmed, startDate, endDate, pageable);
+        Specification<AuditLog> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (actionTrimmed != null) {
+                predicates.add(cb.equal(cb.lower(root.get("action")), actionTrimmed));
+            }
+            if (actorTrimmed != null) {
+                String pattern = "%" + actorTrimmed + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("actorName")), pattern),
+                        cb.like(cb.lower(root.get("actorRole")), pattern)
+                ));
+            }
+            if (startDate != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), startDate));
+            }
+            if (endDate != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("createdAt"), endDate));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Pageable sortedPageable = pageable.getSort().isSorted()
+                ? pageable
+                : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.DESC, "createdAt"));
+
+        Page<AuditLog> logs = auditLogRepository.findAll(spec, sortedPageable);
         return logs.map(AdminAuditLogResponse::fromEntity);
     }
 

@@ -164,7 +164,13 @@ export const AdminLayout = () => {
               <span className="material-symbols-outlined text-[12px]">shield</span>
             </span>
             <p className="truncate">
-              <strong className="text-on-surface">DEMO & STAGING ENVIRONMENT</strong>
+              <strong className="text-on-surface">
+                {import.meta.env.VITE_DEMO_MODE === 'true'
+                  ? 'DEMO & STAGING ENVIRONMENT'
+                  : import.meta.env.PROD
+                    ? 'PRODUCTION ENVIRONMENT'
+                    : 'DEVELOPMENT ENVIRONMENT'}
+              </strong>
               <span className="mx-1 text-gray-400">/</span>
               <span className="text-on-surface-variant">Spring Security RBAC v2.4 Enforced · Server-Side Authorization Enabled</span>
             </p>

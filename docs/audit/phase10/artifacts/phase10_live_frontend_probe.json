@@ -1,0 +1,98 @@
+{
+  "testedAt": "2026-12-01T15:42:11.024Z",
+  "baseUrl": "https://civicfix-frontend-qkgw.onrender.com",
+  "routes": [
+    {
+      "route": "/",
+      "url": "https://civicfix-frontend-qkgw.onrender.com/",
+      "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+      "h1Count": 1,
+      "h1Text": "Report. Track. Fix.",
+      "hasThemeClass": true,
+      "overflowX": false,
+      "cspDomViolations": 0,
+      "bodyLen": 3694
+    },
+    {
+      "route": "/map",
+      "url": "https://civicfix-frontend-qkgw.onrender.com/map",
+      "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+      "h1Count": 1,
+      "h1Text": "Public Civic Remediation Heatmap",
+      "hasThemeClass": true,
+      "overflowX": false,
+      "cspDomViolations": 0,
+      "bodyLen": 3303
+    },
+    {
+      "route": "/login",
+      "url": "https://civicfix-frontend-qkgw.onrender.com/login",
+      "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+      "h1Count": 1,
+      "h1Text": "Citizen & Staff Sign In",
+      "hasThemeClass": true,
+      "overflowX": false,
+      "cspDomViolations": 0,
+      "bodyLen": 1306
+    },
+    {
+      "route": "/register",
+      "url": "https://civicfix-frontend-qkgw.onrender.com/register",
+      "title": "CivicFix: An Explainable, Rule-Assisted Civic Complaint Platform with GIS Mapping and Citizen-Verified Resolution",
+      "h1Count": 1,
+      "h1Text": "Citizen Account Enrollment",
+      "hasThemeClass": true,
+      "overflowX": false,
+      "cspDomViolations": 0,
+      "bodyLen": 2600
+    }
+  ],
+  "mobileLogin375": {
+    "overflowX": false,
+    "h1Text": "Citizen & Staff Sign In"
+  },
+  "apiResponses": [
+    {
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/auth/me",
+      "status": 401
+    },
+    {
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/auth/me",
+      "status": 401
+    },
+    {
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/complaints/public/map",
+      "status": 200
+    },
+    {
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/complaints/public/trust",
+      "status": 200
+    },
+    {
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/auth/me",
+      "status": 401
+    },
+    {
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/health",
+      "status": 200
+    },
+    {
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/auth/me",
+      "status": 401
+    },
+    {
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/auth/me",
+      "status": 401
+    },
+    {
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/auth/me",
+      "status": 401
+    },
+    {
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/health",
+      "status": 200
+    }
+  ],
+  "cspLogViolationsCount": 0,
+  "consoleErrors": []
+}

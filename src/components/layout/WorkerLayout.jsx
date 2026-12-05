@@ -39,14 +39,18 @@ export const WorkerLayout = () => {
     {
       id: 'taskDetails',
       label: t('nav.taskDetails'),
-      path: activeTaskId ? `/worker/tasks/${activeTaskId}` : '/worker/tasks',
+      path: activeTaskId ? `/worker/tasks/${activeTaskId}` : null,
+      disabled: !activeTaskId,
+      disabledHint: 'No active work order selected',
       icon: 'manage_search',
       match: (pathname) => /^\/worker\/tasks\/[^/]+$/.test(pathname)
     },
     {
       id: 'updateProgress',
       label: t('nav.updateProgress'),
-      path: activeTaskId ? `/worker/tasks/${activeTaskId}/progress` : '/worker/tasks',
+      path: activeTaskId ? `/worker/tasks/${activeTaskId}/progress` : null,
+      disabled: !activeTaskId,
+      disabledHint: 'No active work order selected',
       icon: 'pending_actions',
       badge: activeTaskCount > 0 ? `${activeTaskCount} Active` : null,
       badgeColor: 'bg-primary-container text-white',
@@ -55,7 +59,9 @@ export const WorkerLayout = () => {
     {
       id: 'submitEvidence',
       label: t('nav.submitEvidence'),
-      path: activeTaskId ? `/worker/tasks/${activeTaskId}/evidence` : '/worker/tasks',
+      path: activeTaskId ? `/worker/tasks/${activeTaskId}/evidence` : null,
+      disabled: !activeTaskId,
+      disabledHint: 'No active work order selected',
       icon: 'fact_check',
       match: (pathname) => /^\/worker\/tasks\/[^/]+\/evidence$/.test(pathname)
     },
@@ -125,6 +131,21 @@ export const WorkerLayout = () => {
           {/* Navigation Items */}
           <nav className="flex-1 px-3 space-y-1 overflow-y-auto no-scrollbar">
             {navItems.map((item) => {
+              if (item.disabled || !item.path) {
+                return (
+                  <div
+                    key={item.id || item.label}
+                    aria-disabled="true"
+                    title={item.disabledHint || 'Assign or select a task first'}
+                    className="flex items-center justify-between px-3 py-2 rounded-xl text-body-md text-gray-500 cursor-not-allowed opacity-60 select-none"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                      <span className="truncate">{item.label}</span>
+                    </div>
+                  </div>
+                );
+              }
               const isActive = item.match
                 ? item.match(location.pathname)
                 : (location.pathname === item.path || location.pathname.startsWith(`${item.path}/`));

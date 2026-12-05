@@ -484,6 +484,10 @@ export const apiClient = {
 
   // Officer Operations & Analytics Endpoints (Phase 6)
   officer: {
+    getWorkers: (department) => {
+      const qs = department ? `?department=${encodeURIComponent(department)}` : '';
+      return apiRequest(`/officer/workers${qs}`);
+    },
     getAnalyticsSummary: (params = {}) => {
       const query = new URLSearchParams();
       if (params.from) query.append('from', params.from);

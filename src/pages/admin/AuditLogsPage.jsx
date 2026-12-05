@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useApp } from '../../context/AppContext';
 import { adminService } from '../../services/adminService';
+import { downloadAuditLogsCsv } from '../../utils/csvExport';
 import Breadcrumb from '../../components/common/Breadcrumb';
 
 const AuditLogsPage = () => {
@@ -43,19 +44,39 @@ const AuditLogsPage = () => {
     fetchLogs();
   }, [fetchLogs]);
 
-  const handleExport = () => {
-    if (logs.length === 0) {
-      showToast('No audit logs available to export', 'info');
-      return;
+  const [exporting, setExporting] = useState(false);
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const baseParams = {
+        size: 100,
+        action: actionFilter !== 'ALL' ? actionFilter : undefined,
+        actor: actorFilter.trim() || undefined,
+        startDate: startDate ? new Date(startDate).toISOString() : undefined,
+        endDate: endDate ? new Date(endDate).toISOString() : undefined,
+      };
+      const firstPage = await adminService.getAuditLogs({ ...baseParams, page: 0 });
+      const allLogs = [...(firstPage?.content || [])];
+      const totalPages = firstPage?.totalPages || 1;
+      for (let p = 1; p < totalPages; p++) {
+        const nextPage = await adminService.getAuditLogs({ ...baseParams, page: p });
+        if (nextPage?.content) {
+          allLogs.push(...nextPage.content);
+        }
+      }
+      if (allLogs.length === 0) {
+        showToast('No audit logs available to export', 'info');
+        return;
+      }
+      downloadAuditLogsCsv(allLogs);
+      showToast(`Exported ${allLogs.length} audit records to CSV`, 'success');
+    } catch (err) {
+      console.error('Failed to export audit ledger:', err);
+      showToast(err?.message || 'Failed to export audit logs from server.', 'error');
+    } finally {
+      setExporting(false);
     }
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(logs, null, 2));
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute('href', dataStr);
-    downloadAnchor.setAttribute('download', `civicfix_audit_ledger_${new Date().toISOString().slice(0, 10)}.json`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
-    showToast(`Exported ${logs.length} audit records (RFC 3161 audit trail format)`, 'success');
   };
 
   return (
@@ -71,7 +92,7 @@ const AuditLogsPage = () => {
         <div>
           <h1 className="text-2xl font-bold text-[#18232F] flex items-center gap-2">
             <span className="material-symbols-outlined text-[#137A70] text-3xl">history_edu</span>
-            Immutable System Audit Logs
+            System Audit Event Ledger
           </h1>
           <p className="text-sm text-[#667384]">
             Live PostgreSQL audit trail capturing every triage, assignment, verification, and administrative operation.
@@ -79,10 +100,11 @@ const AuditLogsPage = () => {
         </div>
         <button
           onClick={handleExport}
-          className="px-4 py-2 text-sm font-semibold text-white bg-[#137A70] hover:bg-[#0F625B] rounded-lg transition-colors shadow-sm flex items-center gap-1.5 self-start"
+          disabled={exporting}
+          className="px-4 py-2 text-sm font-semibold text-white bg-[#137A70] hover:bg-[#0F625B] disabled:opacity-50 rounded-lg transition-colors shadow-sm flex items-center gap-1.5 self-start"
         >
           <span className="material-symbols-outlined text-[18px]">file_download</span>
-          Export Audit Ledger ({totalElements})
+          {exporting ? 'Exporting...' : `Export Audit Ledger (${totalElements})`}
         </button>
       </div>
 

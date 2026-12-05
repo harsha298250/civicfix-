@@ -31,14 +31,40 @@ describe('OfficerService Integration Tests (Sprint 3, Step 3)', () => {
     assert.equal(resolveWorkerUuid(customUuid), customUuid);
   });
 
-  test('getFieldWorkers returns verified operational personnel with DB UUIDs', async () => {
-    const workers = await officerService.getFieldWorkers();
-    assert.ok(Array.isArray(workers));
-    assert.ok(workers.length > 0);
-    const marcus = workers.find(w => w.name === 'Marcus Chen');
-    assert.ok(marcus);
-    assert.equal(marcus.id, '00000000-0000-0000-0000-000000000003');
-    assert.equal(marcus.role, 'WORKER');
+  test('getFieldWorkers fetches live ACTIVE workers from backend and filters out DISABLED accounts', async () => {
+    const originalGetWorkers = apiClient.officer.getWorkers;
+    try {
+      apiClient.officer.getWorkers = async () => ({
+        data: [
+          {
+            id: 'aaaa1111-2222-3333-4444-555555555555',
+            fullName: 'Active Field Tech',
+            email: 'tech@civicfix.gov',
+            department: 'Roads & Potholes',
+            accountStatus: 'ACTIVE',
+            activeOrdersCount: 2,
+            overdueOrdersCount: 0,
+          },
+          {
+            id: '00000000-0000-0000-0000-000000000003',
+            fullName: 'Disabled Seed Tech',
+            email: 'disabled@civicfix.gov',
+            department: 'Roads',
+            accountStatus: 'DISABLED',
+            activeOrdersCount: 0,
+            overdueOrdersCount: 0,
+          },
+        ],
+      });
+      const workers = await officerService.getFieldWorkers();
+      assert.equal(workers.length, 1);
+      assert.equal(workers[0].id, 'aaaa1111-2222-3333-4444-555555555555');
+      assert.equal(workers[0].name, 'Active Field Tech');
+      assert.equal(workers[0].status, 'ACTIVE');
+      assert.equal(workers[0].role, 'WORKER');
+    } finally {
+      apiClient.officer.getWorkers = originalGetWorkers;
+    }
   });
 
   test('getQueue retrieves and maps officer complaint queue from backend', async () => {

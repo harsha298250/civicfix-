@@ -56,6 +56,13 @@ export function mapFirebaseAuthError(fbErr) {
     case 'auth/app-not-authorized':
     case 'auth/configuration-not-found':
       return 'Authentication service configuration error. Please contact your administrator.';
+    case 'auth/internal-error':
+      return 'Authentication service encountered a configuration or provider error. Please verify Firebase Auth settings or try again shortly.';
+    case 'auth/missing-email':
+      return 'Please enter your registered email address.';
+    case 'auth/invalid-action-code':
+    case 'auth/expired-action-code':
+      return 'This verification or password reset link is invalid or has expired. Please request a new one.';
     case 'auth/too-many-requests':
       return 'Too many failed login attempts. Access temporarily disabled for security. Please try again later.';
     case 'auth/popup-closed-by-user':
@@ -349,7 +356,14 @@ export const firebaseAuthService = {
     if (!email || !email.trim()) {
       throw new Error('Please enter your email address.');
     }
-    await sendPasswordResetEmail(auth, email.trim());
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (fbErr) {
+      if (fbErr?.code === 'auth/user-not-found') {
+        return; // Preserve account-enumeration protection
+      }
+      throw new Error(mapFirebaseAuthError(fbErr));
+    }
   },
 
   /**
