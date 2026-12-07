@@ -334,11 +334,11 @@ export const LoginPage = () => {
       <div className="w-full max-w-md mx-auto">
         <div className="bg-white rounded-2xl p-6 sm:p-8 shadow-sm border border-[#E2E7ED] space-y-6">
           {/* Header & Language Toggle */}
-          <div className="flex items-center justify-between pb-2 border-b border-[#E2E7ED]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E2E7ED]">
             <InstallPwaButton />
-            <div className="flex items-center gap-2 ml-auto">
+            <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
               <ThemeToggle />
-              <span className="text-[11px] font-bold text-tertiary uppercase tracking-wider">{t('common.language')}</span>
+              <span className="hidden sm:inline text-[11px] font-bold text-tertiary uppercase tracking-wider">{t('common.language')}</span>
               <LanguageToggle />
             </div>
           </div>

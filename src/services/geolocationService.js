@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient.js';
+import { searchNominatimPlaces } from '../utils/civicNavigation.js';
 
 export const geolocationService = {
   /**
@@ -72,55 +73,7 @@ export const geolocationService = {
         };
       }
     } catch (backendErr) {
-      // Backend proxy unavailable or failed, fall through to browser direct fetch
-      console.warn('[CivicFix Geocoding] Backend proxy unavailable, using direct fallback:', backendErr.message);
-    }
-
-    // 2. Direct browser fetch fallback
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-    try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
-        {
-          signal: controller.signal,
-          headers: {
-            'Accept': 'application/json'
-          }
-        }
-      );
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        throw new Error(`Reverse geocoding HTTP error ${response.status}`);
-      }
-
-      const data = await response.json();
-      const addr = data.address || {};
-
-      // Build structured parts
-      const road = addr.road || addr.pedestrian || addr.suburb || addr.neighbourhood || '';
-      const ward = addr.city_district || addr.suburb || addr.ward || '';
-      const city = addr.city || addr.town || addr.village || addr.county || 'Tamil Nadu';
-      const state = addr.state || 'Tamil Nadu';
-      const postcode = addr.postcode ? ` - ${addr.postcode}` : '';
-
-      const fullStreet = [road, ward, city].filter(Boolean).join(', ') || data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-
-      return {
-        success: true,
-        displayName: data.display_name || fullStreet,
-        streetAddress: fullStreet,
-        cityDistrict: ward || city,
-        city: city,
-        state: state,
-        postcode: addr.postcode || '',
-        raw: data
-      };
-    } catch (err) {
-      clearTimeout(timeoutId);
-      console.warn('Reverse geocoding fallback triggered:', err.message);
+      console.warn('[CivicFix Geocoding] Backend GIS reverse-geocode failed:', backendErr.message);
       return {
         success: false,
         displayName: `${lat.toFixed(5)}° N, ${lng.toFixed(5)}° E`,
@@ -129,7 +82,7 @@ export const geolocationService = {
         city: 'Tamil Nadu',
         state: 'Tamil Nadu',
         postcode: '',
-        error: err.message
+        error: backendErr.message
       };
     }
   },
@@ -187,37 +140,21 @@ export const geolocationService = {
       };
     }
 
-    // Nominatim Forward Geocoding
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000);
-
+    // Forward Geocoding via CivicFix Spring Boot GIS Proxy (/api/gis/search)
     try {
-      const encoded = encodeURIComponent(`${query.trim()}, Tamil Nadu, India`);
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encoded}&limit=3&countrycodes=in`,
-        {
-          signal: controller.signal,
-          headers: { 'Accept': 'application/json' }
-        }
-      );
-      clearTimeout(timeoutId);
-
-      if (response.ok) {
-        const results = await response.json();
-        if (results && results.length > 0) {
-          const first = results[0];
-          return {
-            lat: parseFloat(first.lat),
-            lng: parseFloat(first.lon),
-            displayName: first.display_name,
-            streetAddress: first.display_name.split(',').slice(0, 3).join(', '),
-            cityDistrict: 'Tamil Nadu'
-          };
-        }
+      const res = await searchNominatimPlaces(`${query.trim()}, Tamil Nadu, India`);
+      if (res?.ok && Array.isArray(res.results) && res.results.length > 0) {
+        const first = res.results[0];
+        return {
+          lat: first.lat,
+          lng: first.lng,
+          displayName: first.displayName || first.name,
+          streetAddress: String(first.displayName || first.name || '').split(',').slice(0, 3).join(', '),
+          cityDistrict: first.locality || 'Tamil Nadu'
+        };
       }
     } catch (err) {
-      clearTimeout(timeoutId);
-      console.warn('Forward geocoding fallback:', err.message);
+      console.warn('Forward geocoding proxy fallback:', err.message);
     }
     return null;
   }

@@ -1,10 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { useTranslation } from '../../context/LanguageContext';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { PriorityBadge } from '../../components/common/PriorityBadge';
-import { COMPLAINT_STATUS } from '../../constants/statusConstants';
+import { COMPLAINT_STATUS, CATEGORIES } from '../../constants/statusConstants';
+import { TAMIL_NADU_DISTRICTS } from '../../constants/tamilNaduDistricts';
+import { complaintService } from '../../services/complaintService';
+import { translateCategory } from '../../utils/i18nHelpers';
+
+const TamilNaduOverviewMap = lazy(() =>
+  import('../../components/common/TamilNaduOverviewMap').then((m) => ({ default: m.TamilNaduOverviewMap }))
+);
 
 export const CitizenDashboard = () => {
   const { currentUser, complaints, getCitizenComplaints, complaintsError, refreshComplaints, loading } = useApp();
@@ -12,10 +19,53 @@ export const CitizenDashboard = () => {
   const navigate = useNavigate();
   const [activeFilter, setActiveFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
+  const [mapScope, setMapScope] = useState('MY'); // 'MY' (personal) | 'PUBLIC' (community)
+  const [mapComplaints, setMapComplaints] = useState([]);
+  const [mapLoading, setMapLoading] = useState(true);
+  const [mapError, setMapError] = useState(null);
+  const [mapCategory, setMapCategory] = useState('ALL');
+  const [mapStatus, setMapStatus] = useState('ALL');
+  const [mapDistrict, setMapDistrict] = useState('ALL');
+  const [selectedMapComplaint, setSelectedMapComplaint] = useState(null);
+
+  const loadPublicMapFeed = useCallback(() => {
+    setMapLoading(true);
+    setMapError(null);
+    const params = {};
+    if (mapStatus !== 'ALL') params.status = mapStatus;
+    if (mapCategory !== 'ALL') params.category = mapCategory;
+    complaintService.getPublicMapComplaints(params)
+      .then((data) => {
+        setMapComplaints(data);
+        setSelectedMapComplaint((prev) => (prev ? data.find((c) => c.id === prev.id) || data[0] || null : data[0] || null));
+      })
+      .catch((err) => {
+        setMapError(err.message || 'Failed to load civic issue map.');
+      })
+      .finally(() => {
+        setMapLoading(false);
+      });
+  }, [mapStatus, mapCategory]);
 
   useEffect(() => {
     refreshComplaints();
   }, []);
+
+  useEffect(() => {
+    loadPublicMapFeed();
+  }, [loadPublicMapFeed]);
+
+  const activeMapSource = mapScope === 'MY' ? myComplaints : mapComplaints;
+  const filteredMapComplaints = activeMapSource.filter((c) => {
+    const matchesCategory = mapCategory === 'ALL' || c.category === mapCategory || c.categoryId === mapCategory;
+    const matchesStatus = mapStatus === 'ALL' || c.status === mapStatus;
+    const matchesDistrict =
+      mapDistrict === 'ALL' ||
+      (c.ward && c.ward.toLowerCase().includes(mapDistrict.toLowerCase())) ||
+      (c.location?.address && c.location.address.toLowerCase().includes(mapDistrict.toLowerCase())) ||
+      (c.location?.ward && c.location.ward.toLowerCase().includes(mapDistrict.toLowerCase()));
+    return matchesCategory && matchesStatus && matchesDistrict;
+  });
 
   // Strictly isolated to the authenticated citizen resident
   const myComplaints = getCitizenComplaints
@@ -394,6 +444,173 @@ export const CitizenDashboard = () => {
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Citizen Civic Issue Map Section (Sanitized Public/Citizen Policy Feed) */}
+      <section className="bg-surface-container-lowest rounded-2xl p-5 sm:p-6 shadow-sm border border-outline-variant/30 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-primary-container uppercase tracking-wider">
+              <span className="material-symbols-outlined text-[16px]">map</span>
+              <span>{t('citizenMap.breadcrumbTitle', 'Civic Issue Map')}</span>
+            </div>
+            <h2 className="font-title text-lg font-bold text-on-surface mt-0.5">
+              {t('publicMap.title', 'Tamil Nadu Sanitized Civic Issue Map')}
+            </h2>
+            <p className="text-xs text-on-surface-variant">
+              {t('publicMap.privacyNotice', 'Privacy-preserving community view: reporter identities and private evidence are never exposed.')}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex items-center p-1 rounded-xl bg-surface-container-low text-xs">
+              <button
+                type="button"
+                onClick={() => setMapScope('MY')}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                  mapScope === 'MY' ? 'bg-surface-container-lowest text-primary shadow-sm' : 'text-tertiary'
+                }`}
+              >
+                My Complaints ({myComplaints.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapScope('PUBLIC')}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                  mapScope === 'PUBLIC' ? 'bg-surface-container-lowest text-primary shadow-sm' : 'text-tertiary'
+                }`}
+              >
+                Community Feed
+              </button>
+            </div>
+            <Link
+              to="/citizen/map"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-primary font-semibold text-xs border border-outline-variant/40 shrink-0"
+            >
+              <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+              <span>{t('landing.liveCityMap', 'Open Full Map')}</span>
+            </Link>
+          </div>
+        </div>
+
+        {/* Map Filters */}
+        <div className="flex flex-wrap items-center gap-3 text-xs pt-2 border-t border-outline-variant/30">
+          <select
+            aria-label="Filter civic map by category"
+            value={mapCategory}
+            onChange={(e) => setMapCategory(e.target.value)}
+            className="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface font-semibold"
+          >
+            <option value="ALL">{t('publicMap.allCategories', 'All Categories')}</option>
+            {CATEGORIES.map((cat) => (
+              <option key={cat.id} value={cat.id}>{cat.name}</option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter civic map by status"
+            value={mapStatus}
+            onChange={(e) => setMapStatus(e.target.value)}
+            className="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface font-semibold"
+          >
+            <option value="ALL">{t('publicMap.allStatuses', 'All Statuses')}</option>
+            <option value="SUBMITTED">{t('status.SUBMITTED')}</option>
+            <option value="UNDER_REVIEW">{t('status.UNDER_REVIEW')}</option>
+            <option value="ASSIGNED">{t('status.ASSIGNED')}</option>
+            <option value="IN_PROGRESS">{t('status.IN_PROGRESS')}</option>
+            <option value="RESOLVED">{t('status.RESOLVED')}</option>
+          </select>
+
+          <select
+            aria-label="Filter civic map by district"
+            value={mapDistrict}
+            onChange={(e) => setMapDistrict(e.target.value)}
+            className="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface font-semibold"
+          >
+            <option value="ALL">All Tamil Nadu Districts</option>
+            {TAMIL_NADU_DISTRICTS.map((d) => (
+              <option key={d.name} value={d.name}>{d.name}</option>
+            ))}
+          </select>
+        </div>
+
+        {mapError ? (
+          <div className="p-6 bg-red-50 border border-red-200 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-red-800">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-red-600 text-[20px]">cloud_off</span>
+              <span>{mapError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={loadPublicMapFeed}
+              className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg flex items-center gap-1"
+            >
+              <span className="material-symbols-outlined text-[15px]">refresh</span>
+              <span>{t('common.retry', 'Retry')}</span>
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-4 space-y-2 max-h-[480px] overflow-y-auto pr-1">
+              {mapLoading ? (
+                <div className="p-6 text-center text-xs text-tertiary">
+                  <span className="material-symbols-outlined animate-spin text-2xl text-primary block mb-1">progress_activity</span>
+                  <span>{t('common.loading', 'Loading map...')}</span>
+                </div>
+              ) : filteredMapComplaints.length === 0 ? (
+                <div className="p-6 text-center text-xs text-tertiary bg-surface-container-low rounded-xl">
+                  <span className="material-symbols-outlined text-3xl text-slate-400 block mb-1">location_off</span>
+                  <span>No public issues match the selected filters.</span>
+                </div>
+              ) : (
+                filteredMapComplaints.slice(0, 25).map((item) => {
+                  const isSelected = selectedMapComplaint?.id === item.id;
+                  const hasCoords = Boolean(item.location?.coordinates?.lat && item.location?.coordinates?.lng);
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      onClick={() => setSelectedMapComplaint(item)}
+                      className={`w-full text-left p-3 rounded-xl border transition-all ${
+                        isSelected
+                          ? 'border-primary-container bg-surface-container-low ring-1 ring-primary-container'
+                          : 'border-outline-variant/40 bg-surface-container-lowest hover:bg-surface-container-low/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[11px] mb-1">
+                        <span className="font-mono font-bold text-on-surface">#{item.id}</span>
+                        <PriorityBadge priority={item.priority} />
+                      </div>
+                      <p className="text-xs font-semibold text-on-surface truncate">
+                        {item.title || translateCategory(item.category, t)}
+                      </p>
+                      <div className="flex items-center justify-between mt-1.5 text-[10px] text-tertiary">
+                        <span className="truncate">{item.location?.address || item.ward || 'Tamil Nadu'}</span>
+                        <StatusBadge status={item.status} size="sm" showIcon={false} />
+                      </div>
+                      {!hasCoords && (
+                        <span className="inline-block mt-1 text-[10px] font-medium text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+                          Map location unavailable
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="lg:col-span-8 min-h-[480px] rounded-2xl overflow-hidden border border-outline-variant/30">
+              <Suspense fallback={<div className="h-[480px] flex items-center justify-center text-xs text-tertiary">Loading map...</div>}>
+                <TamilNaduOverviewMap
+                  complaints={filteredMapComplaints}
+                  selectedComplaintId={selectedMapComplaint?.id}
+                  onSelectComplaint={(c) => setSelectedMapComplaint(c)}
+                  height="480px"
+                  getDetailUrl={(c) => mapScope === 'MY' ? `/citizen/complaints/${c.id}` : '/map'}
+                />
+              </Suspense>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

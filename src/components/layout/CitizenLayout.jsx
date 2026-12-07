@@ -18,6 +18,7 @@ export const CitizenLayout = () => {
 
   const navLinks = [
     { label: t('nav.dashboard'), path: '/citizen/dashboard', icon: 'dashboard' },
+    { label: t('nav.myCivicMap', 'My Civic Map'), path: '/citizen/map', icon: 'map' },
     { label: t('nav.myComplaints'), path: '/citizen/complaints', icon: 'list_alt' },
     {
       label: t('nav.notifications'),

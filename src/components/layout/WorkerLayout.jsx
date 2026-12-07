@@ -16,8 +16,11 @@ export const WorkerLayout = () => {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // Field worker assigned tasks - isolated to authenticated worker
+  // Note: /api/complaints for ROLE_WORKER is already server-isolated to assigned tasks;
+  // also check explicit worker identity fields in case of shared context.
   const myAssignedTasks = complaints.filter(
-    c => (currentUser?.id && (c.assignedWorker?.id === currentUser.id || c.assignedWorkerId === currentUser.id)) ||
+    c => (currentUser?.role === 'WORKER') ||
+         (currentUser?.id && (c.assignedWorker?.id === currentUser.id || c.assignedWorkerId === currentUser.id)) ||
          (currentUser?.name && c.assignedWorker?.name?.toLowerCase() === currentUser?.name?.toLowerCase()) ||
          (currentUser?.email && c.assignedWorker?.email?.toLowerCase() === currentUser?.email?.toLowerCase())
   );
@@ -26,7 +29,27 @@ export const WorkerLayout = () => {
 
   const pathTaskMatch = location.pathname.match(/^\/worker\/tasks\/([^/]+)/);
   const pathTaskId = pathTaskMatch ? pathTaskMatch[1] : null;
-  const activeTaskId = pathTaskId || myAssignedTasks.find(c => c.status === COMPLAINT_STATUS.IN_PROGRESS)?.id || myAssignedTasks[0]?.id || null;
+  const workerTaskStorageKey = currentUser?.id ? `civicfix_worker_active_task_${currentUser.id}` : null;
+
+  React.useEffect(() => {
+    if (pathTaskId && workerTaskStorageKey) {
+      try {
+        sessionStorage.setItem(workerTaskStorageKey, pathTaskId);
+      } catch {}
+    }
+  }, [pathTaskId, workerTaskStorageKey]);
+
+  let storedTaskId = null;
+  if (!pathTaskId && workerTaskStorageKey) {
+    try {
+      const candidate = sessionStorage.getItem(workerTaskStorageKey);
+      if (candidate && myAssignedTasks.some((c) => c.id === candidate)) {
+        storedTaskId = candidate;
+      }
+    } catch {}
+  }
+
+  const activeTaskId = pathTaskId || storedTaskId || myAssignedTasks.find(c => c.status === COMPLAINT_STATUS.IN_PROGRESS)?.id || myAssignedTasks[0]?.id || null;
 
   const navItems = [
     { id: 'workerDashboard', label: t('nav.workerDashboard'), path: '/worker/dashboard', icon: 'dashboard' },
@@ -139,12 +162,13 @@ export const WorkerLayout = () => {
                     key={item.id || item.label}
                     aria-disabled="true"
                     title={item.disabledHint || 'Assign or select a task first'}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl text-body-md text-gray-500 cursor-not-allowed opacity-60 select-none"
+                    className="flex flex-col px-3 py-2 rounded-xl text-body-md text-gray-400 cursor-not-allowed opacity-70 select-none"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
                       <span className="truncate">{item.label}</span>
                     </div>
+                    <span className="pl-7 text-[10px] text-gray-500 truncate">No assigned task yet</span>
                   </div>
                 );
               }

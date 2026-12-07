@@ -104,11 +104,12 @@ public class SecurityConfig {
                 );
                 headers.contentSecurityPolicy(csp -> csp
                     .policyDirectives("default-src 'self'; " +
-                        "script-src 'self'; " +
+                        "script-src 'self' https://apis.google.com; " +
                         "style-src 'self' 'unsafe-inline'; " +
                         "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://images.unsplash.com; " +
-                        "connect-src 'self' https://*.tile.openstreetmap.org https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; " +
+                        "connect-src 'self' https://*.tile.openstreetmap.org https://router.project-osrm.org https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com; " +
                         "font-src 'self' data:; " +
+                        "frame-src 'self' https://civicfix-15ee3.firebaseapp.com https://accounts.google.com; " +
                         "frame-ancestors 'none'; " +
                         "object-src 'none'; " +
                         "base-uri 'self';")

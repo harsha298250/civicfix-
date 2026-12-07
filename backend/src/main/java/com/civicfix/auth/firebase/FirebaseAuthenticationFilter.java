@@ -189,7 +189,13 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
                 return linkedUser;
             }
 
-            // 3. Auto-provision new Citizen account in Neon PostgreSQL
+            // 3. Google Sign-In tokens must NEVER auto-provision new accounts
+            if (claims.isGoogleProvider()) {
+                log.warn("[FIREBASE_FILTER] Rejected Google Bearer token for unregistered account.");
+                return null;
+            }
+
+            // 4. Auto-provision new Citizen account in Neon PostgreSQL (explicit email/password registration)
             Role citizenRole = roleRepository.findByName(RoleName.CITIZEN)
                     .orElseGet(() -> roleRepository.save(new Role(RoleName.CITIZEN)));
 

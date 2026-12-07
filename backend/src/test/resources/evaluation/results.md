@@ -1,6 +1,6 @@
 # CivicFix AI Triage & Duplicate Engine Benchmark Report
 
-> **Execution Timestamp**: `2026-12-05 20:09:15`
+> **Execution Timestamp**: `2026-12-07 21:41:57`
 > **Dataset**: `backend/src/test/resources/evaluation/test_set.csv` (`100` synthetic labelled test samples)
 > **Evaluation Rigor**: 100% computed from automated execution. No numbers or metrics in this document were estimated or fabricated.
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { hasValidCoordinates } from '../../services/complaintService';
 import tamilNaduStateGeoJson from '../../data/gis/tamil_nadu_state.json';
 import chennaiGccZonesGeoJson from '../../data/gis/chennai_gcc_zones.json';
@@ -18,6 +19,103 @@ const escapeHtml = (str) => {
     .replace(/'/g, '&#39;');
 };
 
+const resolveComplaintLatLng = (c) => {
+  if (!c || c.locationSuppressed) return null;
+  const candidates = [
+    c.location?.coordinates,
+    c.coordinates,
+    c.latitude !== undefined && c.longitude !== undefined ? { lat: c.latitude, lng: c.longitude } : null,
+    Array.isArray(c.geometry?.coordinates) && c.geometry.coordinates.length >= 2
+      ? { lat: c.geometry.coordinates[1], lng: c.geometry.coordinates[0] }
+      : null
+  ];
+  for (const cand of candidates) {
+    if (hasValidCoordinates(cand)) {
+      const lat = Array.isArray(cand) ? Number(cand[0]) : Number(cand.lat !== undefined ? cand.lat : cand.latitude);
+      const lng = Array.isArray(cand) ? Number(cand[1]) : Number(cand.lng !== undefined ? cand.lng : cand.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        return { lat, lng };
+      }
+    }
+  }
+  return null;
+};
+
+const isComplaintMatch = (c, selectedId) =>
+  Boolean(selectedId) && (c.id === selectedId || c.referenceId === selectedId || c.backendId === selectedId);
+
+const buildComplaintPopupElement = (c, detailUrl, navigate) => {
+  const safeRef = escapeHtml(c.referenceId || c.id || '');
+  const safeCategory = escapeHtml(c.category || 'Civic Infrastructure');
+  const safePriority = escapeHtml(c.priority || 'MEDIUM');
+  const safeStatus = escapeHtml(String(c.status || 'SUBMITTED').replace(/_/g, ' '));
+  const safeLocality = escapeHtml(c.location?.address || c.ward || c.location?.ward || 'Tamil Nadu');
+  const submittedText = c.createdAt ? new Date(c.createdAt).toLocaleDateString() : '—';
+
+  const popupContent = document.createElement('div');
+  popupContent.className = 'p-1 text-xs font-sans';
+  popupContent.innerHTML = `
+    <div style="font-family: inherit; min-width: 195px; max-width: 255px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
+        <span style="font-family: monospace; font-size: 11px; font-weight: 700; color: #18232F;">#${safeRef}</span>
+        <span style="font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: ${getPriorityColor(c.priority)}1A; color: ${getPriorityColor(c.priority)};">${safePriority}</span>
+      </div>
+      <div style="font-size: 11px; color: #137A70; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px;">
+        ${safeCategory}
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-size: 11px;">
+        <span style="color: #667384;">Status:</span>
+        <span style="font-weight: 600; color: #18232F;">${safeStatus}</span>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-size: 11px;">
+        <span style="color: #667384;">Submitted:</span>
+        <span style="font-weight: 600; color: #18232F;">${escapeHtml(submittedText)}</span>
+      </div>
+      <div style="font-size: 11px; color: #475569; margin-bottom: 6px; line-height: 1.35;">
+        <span style="color: #667384;">Locality:</span> <b style="color: #18232F;">${safeLocality}</b>
+      </div>
+      ${detailUrl ? '<button type="button" data-action="view-detail" style="width: 100%; margin-top: 4px; padding: 5px 8px; border-radius: 6px; background: #137A70; color: #ffffff; font-size: 11px; font-weight: 600; border: none; cursor: pointer;">View Details &rarr;</button>' : ''}
+    </div>
+  `;
+  if (detailUrl) {
+    const btn = popupContent.querySelector('[data-action="view-detail"]');
+    if (btn) {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        navigate(detailUrl);
+      });
+    }
+  }
+  return popupContent;
+};
+
+const getStatusStyle = (status) => {
+  switch (String(status || 'SUBMITTED').toUpperCase()) {
+    case 'RESOLVED':
+    case 'CLOSED':
+      return { color: '#059669', icon: 'check_circle', label: 'Resolved' };
+    case 'IN_PROGRESS':
+      return { color: '#0284C7', icon: 'engineering', label: 'In Progress' };
+    case 'ASSIGNED':
+      return { color: '#7C3AED', icon: 'assignment_ind', label: 'Assigned' };
+    case 'RESOLUTION_SUBMITTED':
+    case 'PENDING_CITIZEN_CONFIRMATION':
+      return { color: '#D97706', icon: 'fact_check', label: 'Awaiting Verification' };
+    case 'ESCALATED':
+      return { color: '#DC2626', icon: 'crisis_alert', label: 'Escalated' };
+    case 'REJECTED':
+    case 'REWORK_REQUESTED':
+    case 'REOPENED':
+      return { color: '#E11D48', icon: 'report_problem', label: 'Rejected / Rework' };
+    case 'UNDER_REVIEW':
+      return { color: '#2563EB', icon: 'visibility', label: 'Under Review' };
+    case 'SUBMITTED':
+    default:
+      return { color: '#137A70', icon: 'location_on', label: 'Submitted' };
+  }
+};
+
 const getPriorityColor = (priority) => {
   switch (priority) {
     case 'CRITICAL':
@@ -32,10 +130,11 @@ const getPriorityColor = (priority) => {
   }
 };
 
-const createComplaintMarkerIcon = (priority = 'HIGH', isSelected = false) => {
-  const color = getPriorityColor(priority);
+const createComplaintMarkerIcon = (status = 'SUBMITTED', priority = 'HIGH', isSelected = false) => {
+  const style = getStatusStyle(status);
+  const color = style.color;
+  const icon = priority === 'CRITICAL' ? 'priority_high' : style.icon;
   const size = isSelected ? 40 : 32;
-  const ring = isSelected ? 'ring-4 ring-purple-400' : '';
 
   return L.divIcon({
     className: 'custom-complaint-marker',
@@ -58,7 +157,7 @@ const createComplaintMarkerIcon = (priority = 'HIGH', isSelected = false) => {
           color: white;
           font-size: ${isSelected ? 20 : 16}px;
           line-height: 1;
-        ">${priority === 'CRITICAL' ? 'priority_high' : 'location_on'}</span>
+        ">${icon}</span>
       </div>
     `,
     iconSize: [size, size],
@@ -177,15 +276,23 @@ export const TamilNaduOverviewMap = ({
     const bounds = [];
     let selectedMarker = null;
 
-    const validComplaints = complaints.filter(
-      (c) => !c.locationSuppressed && hasValidCoordinates(c.location?.coordinates)
-    );
+    const validComplaints = complaints
+      .map((c) => {
+        const coords = resolveComplaintLatLng(c);
+        if (!coords) return null;
+        return coords === c.location?.coordinates
+          ? c
+          : { ...c, location: { ...(c.location || {}), coordinates: coords } };
+      })
+      .filter(Boolean);
+
+    const resolveDetail = (c) => (typeof getDetailUrl === 'function' ? getDetailUrl(c) : null);
 
     if (enableClustering) {
       const clusters = clusterComplaints(validComplaints, map.getZoom(), 45);
       clusters.forEach((item) => {
         if (item.isCluster) {
-          const hasSelected = selectedComplaintId && item.items.some((i) => i.id === selectedComplaintId);
+          const hasSelected = selectedComplaintId && item.items.some((i) => isComplaintMatch(i, selectedComplaintId));
           const marker = L.marker([item.lat, item.lng], {
             icon: createClusterMarkerIcon(item, hasSelected, L),
             zIndexOffset: hasSelected ? 1200 : 400
@@ -216,35 +323,13 @@ export const TamilNaduOverviewMap = ({
           bounds.push([item.lat, item.lng]);
         } else {
           const c = item.complaint;
-          const isSelected = selectedComplaintId === c.id;
+          const isSelected = isComplaintMatch(c, selectedComplaintId);
           const marker = L.marker([item.lat, item.lng], {
-            icon: createComplaintMarkerIcon(c.priority, isSelected),
+            icon: createComplaintMarkerIcon(c.status, c.priority, isSelected),
             zIndexOffset: isSelected ? 1000 : 100
           });
 
-          const safeCategory = escapeHtml(c.category || 'Civic Infrastructure');
-          const safeWard = escapeHtml(c.ward || c.location?.ward || 'Tamil Nadu');
-          const safeStatus = escapeHtml(c.status || 'SUBMITTED');
-
-          const popupContent = document.createElement('div');
-          popupContent.className = 'p-1 text-xs font-sans';
-          popupContent.innerHTML = `
-            <div style="font-family: inherit; min-width: 170px;">
-              <div style="font-size: 11px; color: #137A70; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">
-                ${safeCategory}
-              </div>
-              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-size: 11px;">
-                <span style="color: #667384;">Status:</span>
-                <span style="font-weight: 600; color: #18232F;">${safeStatus}</span>
-              </div>
-              <div style="display: flex; align-items: center; justify-content: space-between; font-size: 11px;">
-                <span style="color: #667384;">Ward:</span>
-                <span style="font-weight: 600; color: #18232F;">${safeWard}</span>
-              </div>
-            </div>
-          `;
-
-          marker.bindPopup(popupContent, { maxWidth: 260 });
+          marker.bindPopup(buildComplaintPopupElement(c, resolveDetail(c), navigate), { maxWidth: 260 });
 
           marker.on('click', () => {
             if (onSelectComplaint) {
@@ -264,35 +349,13 @@ export const TamilNaduOverviewMap = ({
       validComplaints.forEach((c) => {
         const lat = Number(c.location?.coordinates?.lat);
         const lng = Number(c.location?.coordinates?.lng);
-        const isSelected = selectedComplaintId === c.id;
+        const isSelected = isComplaintMatch(c, selectedComplaintId);
         const marker = L.marker([lat, lng], {
-          icon: createComplaintMarkerIcon(c.priority, isSelected),
+          icon: createComplaintMarkerIcon(c.status, c.priority, isSelected),
           zIndexOffset: isSelected ? 1000 : 100
         });
 
-        const safeCategory = escapeHtml(c.category || 'Civic Infrastructure');
-        const safeWard = escapeHtml(c.ward || c.location?.ward || 'Tamil Nadu');
-        const safeStatus = escapeHtml(c.status || 'SUBMITTED');
-
-        const popupContent = document.createElement('div');
-        popupContent.className = 'p-1 text-xs font-sans';
-        popupContent.innerHTML = `
-          <div style="font-family: inherit; min-width: 170px;">
-            <div style="font-size: 11px; color: #137A70; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">
-              ${safeCategory}
-            </div>
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-size: 11px;">
-              <span style="color: #667384;">Status:</span>
-              <span style="font-weight: 600; color: #18232F;">${safeStatus}</span>
-            </div>
-            <div style="display: flex; align-items: center; justify-content: space-between; font-size: 11px;">
-              <span style="color: #667384;">Ward:</span>
-              <span style="font-weight: 600; color: #18232F;">${safeWard}</span>
-            </div>
-          </div>
-        `;
-
-        marker.bindPopup(popupContent, { maxWidth: 260 });
+        marker.bindPopup(buildComplaintPopupElement(c, resolveDetail(c), navigate), { maxWidth: 260 });
 
         marker.on('click', () => {
           if (onSelectComplaint) {
@@ -316,7 +379,7 @@ export const TamilNaduOverviewMap = ({
     if (shouldUpdateViewport) {
       lastViewportKeyRef.current = viewportKey;
       if (selectedComplaintId) {
-        const selected = complaints.find((c) => c.id === selectedComplaintId);
+        const selected = validComplaints.find((c) => isComplaintMatch(c, selectedComplaintId));
         const lat = Number(selected?.location?.coordinates?.lat);
         const lng = Number(selected?.location?.coordinates?.lng);
         if (!isNaN(lat) && !isNaN(lng)) {
@@ -623,11 +686,21 @@ export const TamilNaduOverviewMap = ({
         </div>
       )}
 
-      {/* Tamil Nadu Watermark */}
-      <div className="absolute bottom-3 left-3 bg-white dark:bg-[#111a2b] px-3 py-1.5 rounded-xl text-xs text-on-surface border border-outline-variant/40 z-10 shadow-md flex items-center gap-2">
-        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-        <span className="font-semibold">Tamil Nadu Geographic Grid</span>
-        <span className="text-on-surface-variant text-[11px] font-mono">({complaints.length} pinpoints)</span>
+      {/* Tamil Nadu Watermark & Status Legend */}
+      <div className="absolute bottom-3 left-3 right-14 flex flex-wrap items-center gap-2 z-10 pointer-events-none">
+        <div className="bg-white dark:bg-[#111a2b] px-3 py-1.5 rounded-xl text-xs text-on-surface border border-outline-variant/40 shadow-md flex items-center gap-2 pointer-events-auto">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="font-semibold">Tamil Nadu Geographic Grid</span>
+          <span className="text-on-surface-variant text-[11px] font-mono">({complaints.length} pinpoints)</span>
+        </div>
+        <div className="hidden sm:flex bg-white/95 dark:bg-[#111a2b]/95 px-2.5 py-1 rounded-xl text-[10px] text-on-surface-variant border border-outline-variant/40 shadow-sm items-center gap-2.5 pointer-events-auto">
+          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#137A70]" />Submitted</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#7C3AED]" />Assigned</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0284C7]" />In Progress</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#D97706]" />Verify</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#059669]" />Resolved</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#DC2626]" />Escalated</span>
+        </div>
       </div>
     </div>
   );

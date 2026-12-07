@@ -2,7 +2,6 @@ import React, { createContext, useContext, useState, useEffect, useRef, useMemo,
 import { authService, isDemoModeEnabled } from '../services/authService';
 import { complaintService } from '../services/complaintService';
 import { notificationService } from '../services/notificationService';
-import { firebaseAuthService } from '../services/firebaseAuth';
 import apiClient from '../services/apiClient';
 
 try {
@@ -90,6 +89,7 @@ export const AppProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    let active = true;
     // Validate active session with Spring Boot backend on application bootstrap
     // Protected resources (complaints, notifications) are loaded only after currentUser is established.
     authService.checkSession()
@@ -106,31 +106,41 @@ export const AppProvider = ({ children }) => {
         if (active) setSessionLoading(false);
       });
 
-    // Synchronize Firebase Auth lifecycle state
+    // Synchronize Firebase Auth lifecycle state without blocking initial public page paint
     let unsubscribeFirebase = null;
-    let active = true;
-    try {
-      if (firebaseAuthService && typeof firebaseAuthService.onAuthStateChange === 'function') {
-        unsubscribeFirebase = firebaseAuthService.onAuthStateChange(async (firebaseUser) => {
-          if (!active) return;
-          if (!firebaseUser) {
-            const current = authService.getCurrentUser();
-            if (current && current.authSource && current.authSource.includes('FIREBASE')) {
-              authService.setCurrentUser(null);
-              setCurrentUser(null);
-            }
-          } else {
-            const current = authService.getCurrentUser();
-            if (!current) {
-              try {
-                const liveUser = await authService.checkSession();
-                if (liveUser && active) setCurrentUser(liveUser);
-              } catch (e) {}
-            }
+    const initFirebaseListener = () => {
+      import('../services/firebaseAuth')
+        .then(({ firebaseAuthService }) => {
+          if (!active || !firebaseAuthService || typeof firebaseAuthService.onAuthStateChange !== 'function') {
+            return;
           }
-        });
-      }
-    } catch (e) {}
+          unsubscribeFirebase = firebaseAuthService.onAuthStateChange(async (firebaseUser) => {
+            if (!active) return;
+            if (!firebaseUser) {
+              const current = authService.getCurrentUser();
+              if (current && current.authSource && current.authSource.includes('FIREBASE')) {
+                authService.setCurrentUser(null);
+                setCurrentUser(null);
+              }
+            } else {
+              const current = authService.getCurrentUser();
+              if (!current) {
+                try {
+                  const liveUser = await authService.checkSession();
+                  if (liveUser && active) setCurrentUser(liveUser);
+                } catch (e) {}
+              }
+            }
+          });
+        })
+        .catch(() => {});
+    };
+
+    const existingUser = authService.getCurrentUser();
+    const isPublicUnauthPage = typeof window !== 'undefined' && (window.location.pathname === '/' || window.location.pathname === '/map');
+    if (existingUser?.authSource?.includes('FIREBASE') || !isPublicUnauthPage) {
+      initFirebaseListener();
+    }
 
     return () => {
       active = false;

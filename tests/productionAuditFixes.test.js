@@ -100,17 +100,17 @@ describe('Production Audit Fixes Regression Suite', () => {
     assert.ok(typeof createHotspotLayerGroup === 'function');
   });
 
-  it('optimizes Lighthouse LCP hero image and Material Symbols font-display swap', () => {
+  it('optimizes Lighthouse LCP hero image and Material Symbols font-display strategy', () => {
     const indexHtml = readSrc('index.html');
     assert.ok(indexHtml.includes('rel="preload"'));
-    assert.ok(indexHtml.includes('rel="preconnect"'));
+    assert.ok(indexHtml.includes('/hero-city.webp'));
 
     const fontsCss = readSrc('public/fonts/fonts.css');
-    assert.ok(fontsCss.includes('font-display: swap;'));
+    assert.ok(fontsCss.includes('font-display: block;') || fontsCss.includes('font-display: optional;'));
 
     const landing = readSrc('src/pages/public/LandingPage.jsx');
     assert.ok(landing.includes('fetchPriority="high"'));
-    assert.ok(landing.includes('fm=webp'));
+    assert.ok(landing.includes('/hero-city.webp'));
   });
 
   it('computes calibrated defect measurements only with a valid scale reference and refuses uncalibrated cm invention', () => {
@@ -182,7 +182,7 @@ describe('Production Audit Fixes Regression Suite', () => {
     assert.ok(healthCtrl.includes('"aiVision"'));
 
     const appCtx = readSrc('src/context/AppContext.jsx');
-    assert.ok(appCtx.includes("from '../services/firebaseAuth'"));
+    assert.ok(appCtx.includes("import('../services/firebaseAuth')"));
     const viteCfg = readSrc('vite.config.js');
     assert.ok(viteCfg.includes("'vendor-firebase'"));
   });

@@ -181,7 +181,13 @@ public class FirebaseAuthService {
             return AuthUserResponse.fromEntity(savedUser);
         }
 
-        // 4. Create new Citizen account in Neon PostgreSQL
+        // 4. Google Sign-In and login-only flows must NEVER auto-register unknown emails
+        if (Boolean.TRUE.equals(request.getLoginOnly()) || claims.isGoogleProvider()) {
+            log.warn("[FIREBASE_AUTH] Rejected login-only/Google attempt for unregistered email.");
+            throw new UnauthorizedException("Your Google account is not registered with CivicFix. Please use your registered account or contact the administrator.");
+        }
+
+        // 5. Create new Citizen account in Neon PostgreSQL (standard email/mobile registration only)
         Role citizenRole = roleRepository.findByName(RoleName.CITIZEN)
                 .orElseGet(() -> roleRepository.save(new Role(RoleName.CITIZEN)));
 

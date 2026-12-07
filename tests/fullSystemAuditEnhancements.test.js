@@ -143,4 +143,56 @@ describe('Full System Audit — Mobile UX, Heatmap, Clustering & Civic Navigatio
     assert.ok(enJson.publicMap.routePlannerTitle);
     assert.ok(taJson.publicMap.routePlannerTitle);
   });
+
+  test('Master Repair Regression: GIS search proxy, map popup details, Citizen map, Worker active task, and Password Reset', () => {
+    const navSrc = fs.readFileSync(path.resolve('src/utils/civicNavigation.js'), 'utf8');
+    assert.ok(navSrc.includes('/gis/search?q='));
+
+    const navPanel = fs.readFileSync(path.resolve('src/components/common/CivicNavigationPanel.jsx'), 'utf8');
+    assert.ok(navPanel.includes('setRetryNonce'));
+
+    const mapComp = fs.readFileSync(path.resolve('src/components/common/TamilNaduOverviewMap.jsx'), 'utf8');
+    assert.ok(mapComp.includes('resolveComplaintLatLng'));
+    assert.ok(mapComp.includes('buildComplaintPopupElement'));
+    assert.ok(mapComp.includes('view-detail'));
+
+    const citizenDash = fs.readFileSync(path.resolve('src/pages/citizen/CitizenDashboard.jsx'), 'utf8');
+    assert.ok(citizenDash.includes('TamilNaduOverviewMap'));
+    assert.ok(citizenDash.includes('getPublicMapComplaints'));
+
+    const workerLayout = fs.readFileSync(path.resolve('src/components/layout/WorkerLayout.jsx'), 'utf8');
+    assert.ok(workerLayout.includes('civicfix_worker_active_task_'));
+    assert.ok(workerLayout.includes("currentUser?.role === 'WORKER'"));
+
+    const forgotPage = fs.readFileSync(path.resolve('src/pages/public/ForgotPasswordPage.jsx'), 'utf8');
+    assert.ok(forgotPage.includes('cooldownSeconds'));
+
+    const resetPage = fs.readFileSync(path.resolve('src/pages/public/ResetPasswordPage.jsx'), 'utf8');
+    assert.ok(resetPage.includes('verifyPasswordResetCodeToken'));
+  });
+
+  test('Stage 2.5 Regression: Login-only Google Auth, no Google on RegisterPage, Citizen My Civic Map & Route Swap', () => {
+    const regPage = fs.readFileSync(path.resolve('src/pages/public/RegisterPage.jsx'), 'utf8');
+    assert.equal(regPage.includes('Continue with Google'), false);
+    assert.equal(regPage.includes('handleGoogleSignInClick'), false);
+    assert.equal(regPage.includes('accounts.google.com/gsi/client'), false);
+
+    const fbAuth = fs.readFileSync(path.resolve('src/services/firebaseAuth.js'), 'utf8');
+    assert.ok(fbAuth.includes('loginOnly: true'));
+    assert.ok(fbAuth.includes('await firebaseSignOut(auth)'));
+
+    const citizenLayout = fs.readFileSync(path.resolve('src/components/layout/CitizenLayout.jsx'), 'utf8');
+    assert.ok(citizenLayout.includes("nav.myCivicMap"));
+    assert.ok(citizenLayout.includes("/citizen/map"));
+
+    const citizenDash = fs.readFileSync(path.resolve('src/pages/citizen/CitizenDashboard.jsx'), 'utf8');
+    assert.ok(citizenDash.includes("setMapScope('MY')"));
+    assert.ok(citizenDash.includes('Map location unavailable'));
+
+    const citizenMap = fs.readFileSync(path.resolve('src/pages/citizen/CitizenIssueMapPage.jsx'), 'utf8');
+    assert.ok(citizenMap.includes('CivicNavigationPanel'));
+
+    const navPanel = fs.readFileSync(path.resolve('src/components/common/CivicNavigationPanel.jsx'), 'utf8');
+    assert.ok(navPanel.includes('Swap start and destination'));
+  });
 });

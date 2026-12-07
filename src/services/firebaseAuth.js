@@ -8,6 +8,7 @@ import {
   signInWithRedirect,
   getRedirectResult,
   sendPasswordResetEmail,
+  verifyPasswordResetCode,
   confirmPasswordReset,
   sendEmailVerification,
   applyActionCode,
@@ -52,8 +53,10 @@ export function mapFirebaseAuthError(fbErr) {
       return 'Please enter a valid email address.';
     case 'auth/user-disabled':
       return 'Your account has been disabled. Please contact your municipal administrator.';
-    case 'auth/unauthorized-domain':
-      return 'This domain is not authorized for Firebase authentication. Add civicfix-frontend-qkgw.onrender.com in Firebase Console Authorized domains.';
+    case 'auth/unauthorized-domain': {
+      const host = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'civicfix-frontend-qkgw.onrender.com';
+      return `This domain (${host}) is not authorized for Firebase authentication. Add it in Firebase Console Authorized domains.`;
+    }
     case 'auth/network-request-failed':
       return 'Unable to connect to the authentication service. Please check your network connection.';
     case 'auth/invalid-api-key':
@@ -204,7 +207,15 @@ export const firebaseAuthService = {
     }
     const idToken = await firebaseUser.getIdToken();
 
-    const backendUser = await exchangeFirebaseSession(idToken, { rememberMe });
+    let backendUser;
+    try {
+      backendUser = await exchangeFirebaseSession(idToken, { rememberMe, loginOnly: true });
+    } catch (err) {
+      try {
+        await firebaseSignOut(auth);
+      } catch (_) {}
+      throw err;
+    }
 
     const liveUser = {
       id: String(backendUser.id),
@@ -286,7 +297,15 @@ export const firebaseAuthService = {
     const idToken = await firebaseUser.getIdToken(true);
 
     // 3. Send ID token to Spring Boot backend to verify and establish server-side HTTP session
-    const backendUser = await exchangeFirebaseSession(idToken, { rememberMe });
+    let backendUser;
+    try {
+      backendUser = await exchangeFirebaseSession(idToken, { rememberMe, loginOnly: true });
+    } catch (err) {
+      try {
+        await firebaseSignOut(auth);
+      } catch (_) {}
+      throw err;
+    }
 
     // 4. Update in-memory frontend session state
     const liveUser = {
@@ -511,7 +530,15 @@ export const firebaseAuthService = {
     } catch (_) {}
 
     const idToken = await firebaseUser.getIdToken();
-    const backendUser = await exchangeFirebaseSession(idToken, { rememberMe });
+    let backendUser;
+    try {
+      backendUser = await exchangeFirebaseSession(idToken, { rememberMe, loginOnly: true });
+    } catch (err) {
+      try {
+        await firebaseSignOut(auth);
+      } catch (_) {}
+      throw err;
+    }
     const liveUser = mapBackendSessionUser(backendUser, firebaseUser, 'FIREBASE_GOOGLE_SESSION');
 
     if (liveUser.status !== 'PENDING_VERIFICATION') {
@@ -558,6 +585,16 @@ export const firebaseAuthService = {
       }
       throw new Error(mapFirebaseAuthError(fbErr));
     }
+  },
+
+  /**
+   * Verify Firebase Password Reset action code (oobCode) before showing password inputs
+   */
+  verifyPasswordResetCodeToken: async (oobCode) => {
+    if (!isFirebaseConfigured() || !auth) {
+      throw new Error('Firebase Authentication is not configured in this environment.');
+    }
+    return await verifyPasswordResetCode(auth, oobCode);
   },
 
   /**

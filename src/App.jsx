@@ -3,18 +3,18 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { useApp } from './context/AppContext';
 import { useTranslation } from './context/LanguageContext';
 import { authService } from './services/authService';
-import DemoRoleSwitcher from './components/common/DemoRoleSwitcher';
-import OfflineScreen from './components/common/OfflineScreen';
-import ReloadPrompt from './components/common/ReloadPrompt';
 import SkeletonLoader from './components/common/SkeletonLoader';
 
-// Layouts
+// Layouts (PublicLayout eager for immediate first paint; authenticated layouts lazy-loaded)
 import { PublicLayout } from './components/layout/PublicLayout';
-import { CitizenLayout } from './components/layout/CitizenLayout';
-import { OfficerLayout } from './components/layout/OfficerLayout';
-import { WorkerLayout } from './components/layout/WorkerLayout';
-import { AdminLayout } from './components/layout/AdminLayout';
-import { SupervisorLayout } from './components/layout/SupervisorLayout';
+const CitizenLayout = lazy(() => import('./components/layout/CitizenLayout').then(m => ({ default: m.CitizenLayout })));
+const OfficerLayout = lazy(() => import('./components/layout/OfficerLayout').then(m => ({ default: m.OfficerLayout })));
+const WorkerLayout = lazy(() => import('./components/layout/WorkerLayout').then(m => ({ default: m.WorkerLayout })));
+const AdminLayout = lazy(() => import('./components/layout/AdminLayout').then(m => ({ default: m.AdminLayout })));
+const SupervisorLayout = lazy(() => import('./components/layout/SupervisorLayout').then(m => ({ default: m.SupervisorLayout })));
+const DemoRoleSwitcher = lazy(() => import('./components/common/DemoRoleSwitcher'));
+const OfflineScreen = lazy(() => import('./components/common/OfflineScreen'));
+const ReloadPrompt = lazy(() => import('./components/common/ReloadPrompt'));
 
 // Public Pages (Route Code-Split)
 const LandingPage = lazy(() => import('./pages/public/LandingPage').then(m => ({ default: m.LandingPage })));
@@ -107,7 +107,7 @@ function App() {
         <div
           role="alert"
           aria-live="assertive"
-          className="bg-[#C63F48] text-white px-4 py-2.5 text-center text-xs sm:text-sm font-semibold flex flex-wrap items-center justify-center gap-3 sticky top-0 z-50 shadow-md"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:max-w-md z-50 bg-[#C63F48] text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex flex-wrap items-center justify-between gap-3 shadow-xl"
         >
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[18px]">cloud_off</span>
@@ -134,131 +134,134 @@ function App() {
         </div>
       }>
         <Routes>
-        {/* Public Routes */}
-        <Route element={<PublicLayout />}>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/map" element={<PublicMapPage />} />
-          <Route path="/legal/terms" element={<TermsOfServicePage />} />
-          <Route path="/legal/privacy" element={<PrivacyPolicyPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/verify-email" element={<VerifyEmailPage />} />
-          <Route path="/activate-staff" element={<StaffActivationPage />} />
-        </Route>
+          {/* Public Routes */}
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/map" element={<PublicMapPage />} />
+            <Route path="/legal/terms" element={<TermsOfServicePage />} />
+            <Route path="/legal/privacy" element={<PrivacyPolicyPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/activate-staff" element={<StaffActivationPage />} />
+          </Route>
 
-        {/* Citizen Routes — Protected against unauthorized role traversal */}
-        <Route
-          path="/citizen"
-          element={
-            <RoleRoute allowedRoles={['CITIZEN', 'ADMIN']}>
-              <CitizenLayout />
-            </RoleRoute>
-          }
-        >
-          <Route index element={<Navigate to="/citizen/dashboard" replace />} />
-          <Route path="dashboard" element={<CitizenDashboard />} />
-          <Route path="complaints" element={<MyComplaintsPage />} />
-          <Route path="complaints/new" element={<ReportComplaintPage />} />
-          <Route path="complaints/:complaintId" element={<ComplaintDetailsPage />} />
-          {/* Phase 3: Citizen community map browsing enabled via sanitized public feed */}
-          <Route path="map" element={<CitizenIssueMapPage />} />
-          <Route path="notifications" element={<CitizenNotificationsPage />} />
-          <Route path="profile" element={<CitizenProfilePage />} />
-        </Route>
+          {/* Citizen Routes — Protected against unauthorized role traversal */}
+          <Route
+            path="/citizen"
+            element={
+              <RoleRoute allowedRoles={['CITIZEN', 'ADMIN']}>
+                <CitizenLayout />
+              </RoleRoute>
+            }
+          >
+            <Route index element={<Navigate to="/citizen/dashboard" replace />} />
+            <Route path="dashboard" element={<CitizenDashboard />} />
+            <Route path="complaints" element={<MyComplaintsPage />} />
+            <Route path="complaints/new" element={<ReportComplaintPage />} />
+            <Route path="complaints/:complaintId" element={<ComplaintDetailsPage />} />
+            {/* Phase 3: Citizen community map browsing enabled via sanitized public feed */}
+            <Route path="map" element={<CitizenIssueMapPage />} />
+            <Route path="notifications" element={<CitizenNotificationsPage />} />
+            <Route path="profile" element={<CitizenProfilePage />} />
+          </Route>
 
-        {/* Municipal Officer Routes — Protected against citizen access */}
-        <Route
-          path="/officer"
-          element={
-            <RoleRoute allowedRoles={['OFFICER', 'ADMIN']}>
-              <OfficerLayout />
-            </RoleRoute>
-          }
-        >
-          <Route index element={<Navigate to="/officer/dashboard" replace />} />
-          <Route path="dashboard" element={<OfficerDashboard />} />
-          <Route path="complaints" element={<ComplaintQueuePage />} />
-          <Route path="complaints/:complaintId/review" element={<ComplaintReviewPage />} />
-          <Route path="assignments" element={<AssignmentsPage />} />
-          <Route path="verifications" element={<VerificationQueuePage />} />
-          <Route path="verifications/:complaintId" element={<ResolutionVerificationPage />} />
-          <Route path="map" element={<CivicIssueMapPage />} />
-          <Route path="analytics" element={<OfficerAnalyticsPage />} />
-          <Route path="notifications" element={<OfficerNotificationsPage />} />
-          <Route path="profile" element={<OfficerProfilePage />} />
-        </Route>
+          {/* Municipal Officer Routes — Protected against citizen access */}
+          <Route
+            path="/officer"
+            element={
+              <RoleRoute allowedRoles={['OFFICER', 'ADMIN']}>
+                <OfficerLayout />
+              </RoleRoute>
+            }
+          >
+            <Route index element={<Navigate to="/officer/dashboard" replace />} />
+            <Route path="dashboard" element={<OfficerDashboard />} />
+            <Route path="complaints" element={<ComplaintQueuePage />} />
+            <Route path="complaints/:complaintId/review" element={<ComplaintReviewPage />} />
+            <Route path="assignments" element={<AssignmentsPage />} />
+            <Route path="verifications" element={<VerificationQueuePage />} />
+            <Route path="verifications/:complaintId" element={<ResolutionVerificationPage />} />
+            <Route path="map" element={<CivicIssueMapPage />} />
+            <Route path="analytics" element={<OfficerAnalyticsPage />} />
+            <Route path="notifications" element={<OfficerNotificationsPage />} />
+            <Route path="profile" element={<OfficerProfilePage />} />
+          </Route>
 
-        {/* Field Worker Routes — Protected against citizen/unauthorized access */}
-        <Route
-          path="/worker"
-          element={
-            <RoleRoute allowedRoles={['WORKER', 'ADMIN']}>
-              <WorkerLayout />
-            </RoleRoute>
-          }
-        >
-          <Route index element={<Navigate to="/worker/dashboard" replace />} />
-          <Route path="dashboard" element={<WorkerDashboard />} />
-          <Route path="tasks" element={<AssignedTasksPage />} />
-          <Route path="tasks/:taskId" element={<TaskDetailsPage />} />
-          <Route path="tasks/:taskId/progress" element={<TaskProgressPage />} />
-          <Route path="tasks/:taskId/evidence" element={<SubmitEvidencePage />} />
-          <Route path="notifications" element={<WorkerNotificationsPage />} />
-          <Route path="profile" element={<WorkerProfilePage />} />
-        </Route>
+          {/* Field Worker Routes — Protected against citizen/unauthorized access */}
+          <Route
+            path="/worker"
+            element={
+              <RoleRoute allowedRoles={['WORKER', 'ADMIN']}>
+                <WorkerLayout />
+              </RoleRoute>
+            }
+          >
+            <Route index element={<Navigate to="/worker/dashboard" replace />} />
+            <Route path="dashboard" element={<WorkerDashboard />} />
+            <Route path="tasks" element={<AssignedTasksPage />} />
+            <Route path="tasks/:taskId" element={<TaskDetailsPage />} />
+            <Route path="tasks/:taskId/progress" element={<TaskProgressPage />} />
+            <Route path="tasks/:taskId/evidence" element={<SubmitEvidencePage />} />
+            <Route path="notifications" element={<WorkerNotificationsPage />} />
+            <Route path="profile" element={<WorkerProfilePage />} />
+          </Route>
 
-        {/* Supervisor Routes — Protected for SLA & Escalation Management */}
-        <Route
-          path="/supervisor"
-          element={
-            <RoleRoute allowedRoles={['SUPERVISOR', 'ADMIN']}>
-              <SupervisorLayout />
-            </RoleRoute>
-          }
-        >
-          <Route index element={<Navigate to="/supervisor/escalations" replace />} />
-          <Route path="escalations" element={<SupervisorEscalationsPage />} />
-          <Route path="analytics" element={<OfficerAnalyticsPage />} />
-          <Route path="map" element={<CivicIssueMapPage />} />
-          <Route path="notifications" element={<OfficerNotificationsPage />} />
-        </Route>
+          {/* Supervisor Routes — Protected for SLA & Escalation Management */}
+          <Route
+            path="/supervisor"
+            element={
+              <RoleRoute allowedRoles={['SUPERVISOR', 'ADMIN']}>
+                <SupervisorLayout />
+              </RoleRoute>
+            }
+          >
+            <Route index element={<Navigate to="/supervisor/escalations" replace />} />
+            <Route path="escalations" element={<SupervisorEscalationsPage />} />
+            <Route path="analytics" element={<OfficerAnalyticsPage />} />
+            <Route path="map" element={<CivicIssueMapPage />} />
+            <Route path="notifications" element={<OfficerNotificationsPage />} />
+          </Route>
 
-        {/* Administrator Routes — Protected for Tier-0 platform governance */}
-        <Route
-          path="/admin"
-          element={
-            <RoleRoute allowedRoles={['ADMIN']}>
-              <AdminLayout />
-            </RoleRoute>
-          }
-        >
-          <Route index element={<Navigate to="/admin/dashboard" replace />} />
-          <Route path="dashboard" element={<AdminDashboard />} />
-          <Route path="users" element={<UserManagementPage />} />
-          <Route path="users/:userId" element={<UserDetailsPage />} />
-          <Route path="users/new" element={<CreateStaffPage />} />
-          <Route path="roles" element={<RolesPermissionsPage />} />
-          <Route path="activity" element={<PlatformActivityPage />} />
-          <Route path="analytics" element={<AdminAnalyticsPage />} />
-          <Route path="audit-logs" element={<AuditLogsPage />} />
-          <Route path="settings" element={<SystemSettingsPage />} />
-          <Route path="notifications" element={<AdminNotificationsPage />} />
-          <Route path="profile" element={<AdminProfilePage />} />
-        </Route>
+          {/* Administrator Routes — Protected for Tier-0 platform governance */}
+          <Route
+            path="/admin"
+            element={
+              <RoleRoute allowedRoles={['ADMIN']}>
+                <AdminLayout />
+              </RoleRoute>
+            }
+          >
+            <Route index element={<Navigate to="/admin/dashboard" replace />} />
+            <Route path="dashboard" element={<AdminDashboard />} />
+            <Route path="users" element={<UserManagementPage />} />
+            <Route path="users/:userId" element={<UserDetailsPage />} />
+            <Route path="users/new" element={<CreateStaffPage />} />
+            <Route path="roles" element={<RolesPermissionsPage />} />
+            <Route path="activity" element={<PlatformActivityPage />} />
+            <Route path="analytics" element={<AdminAnalyticsPage />} />
+            <Route path="map" element={<CivicIssueMapPage />} />
+            <Route path="audit-logs" element={<AuditLogsPage />} />
+            <Route path="settings" element={<SystemSettingsPage />} />
+            <Route path="notifications" element={<AdminNotificationsPage />} />
+            <Route path="profile" element={<AdminProfilePage />} />
+          </Route>
 
-        {/* Catch-all 404 Route */}
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+          {/* Catch-all 404 Route */}
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
       </Suspense>
 
       {/* PWA Update Prompt and Offline Protection */}
-      <ReloadPrompt />
-      <OfflineScreen />
+      <Suspense fallback={null}>
+        <ReloadPrompt />
+        <OfflineScreen />
 
-      {/* Floating Interactive Persona Role Switcher for seamless capstone presentation */}
-      <DemoRoleSwitcher />
+        {/* Floating Interactive Persona Role Switcher for seamless capstone presentation */}
+        <DemoRoleSwitcher />
+      </Suspense>
     </>
   );
 }

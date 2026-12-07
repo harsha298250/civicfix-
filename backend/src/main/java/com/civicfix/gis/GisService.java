@@ -62,6 +62,7 @@ public class GisService {
     private static final Logger log = LoggerFactory.getLogger(GisService.class);
     public static final String USER_AGENT = "CivicFix-AI-Platform/1.0 (https://civicfix.org; contact@civicfix.org)";
     public static final String NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=%.6f&lon=%.6f&zoom=18&addressdetails=1";
+    public static final String NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search?format=json&q=%s&countrycodes=in&viewbox=76.2,13.6,80.4,8.0&bounded=0&limit=6&addressdetails=1";
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -73,6 +74,14 @@ public class GisService {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, ReverseGeocodeResponse> eldest) {
                     return size() > MAX_CACHE_ENTRIES;
+                }
+            }
+    );
+    private final Map<String, List<Map<String, Object>>> searchCache = Collections.synchronizedMap(
+            new java.util.LinkedHashMap<String, List<Map<String, Object>>>(128, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, List<Map<String, Object>>> eldest) {
+                    return size() > 1000;
                 }
             }
     );
@@ -650,6 +659,150 @@ public class GisService {
         } catch (Exception e) {
             log.warn("Nominatim reverse geocoding lookup failed: {}", e.getMessage());
             return ReverseGeocodeResponse.fallback(lat, lng, e.getMessage());
+        } finally {
+            if (acquired) {
+                rateLimitLock.unlock();
+            }
+        }
+    }
+
+    /**
+     * Searches OpenStreetMap Nominatim for place suggestions biased toward Tamil Nadu / India.
+     * Respects Nominatim usage policy (explicit User-Agent, 1 req/s rate limit, backoff cooldown, LRU cache)
+     * and avoids logging raw search queries.
+     */
+    public List<Map<String, Object>> searchPlaces(String rawQuery) {
+        if (rawQuery == null) {
+            return List.of();
+        }
+        String trimmed = rawQuery.trim();
+        if (trimmed.length() < 2) {
+            return List.of();
+        }
+        if (trimmed.length() > 120) {
+            throw new IllegalArgumentException("Location query must be 120 characters or fewer.");
+        }
+
+        String cacheKey = trimmed.toLowerCase(java.util.Locale.ROOT);
+        List<Map<String, Object>> cached = searchCache.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+
+        long now = System.currentTimeMillis();
+        if (now < cooldownUntilTimestamp) {
+            throw new IllegalStateException("Location suggestion provider is temporarily in cooldown.");
+        }
+
+        boolean acquired = false;
+        if (rateLimiterEnabled) {
+            try {
+                acquired = rateLimitLock.tryLock(maxWaitMs, TimeUnit.MILLISECONDS);
+                if (!acquired) {
+                    throw new IllegalStateException("Location suggestion rate limit timeout.");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Location suggestion request interrupted.");
+            }
+        }
+
+        try {
+            cached = searchCache.get(cacheKey);
+            if (cached != null) {
+                return cached;
+            }
+
+            now = System.currentTimeMillis();
+            if (now < cooldownUntilTimestamp) {
+                throw new IllegalStateException("Location suggestion provider is temporarily in cooldown.");
+            }
+
+            if (rateLimiterEnabled && lastRequestTimestamp > 0) {
+                long elapsed = now - lastRequestTimestamp;
+                if (elapsed < minIntervalMs) {
+                    long sleepMs = minIntervalMs - elapsed;
+                    try {
+                        Thread.sleep(sleepMs);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("Location suggestion request interrupted.");
+                    }
+                }
+            }
+
+            String encoded = java.net.URLEncoder.encode(trimmed, java.nio.charset.StandardCharsets.UTF_8);
+            String url = String.format(java.util.Locale.US, NOMINATIM_SEARCH_URL, encoded);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", "application/json")
+                    .timeout(Duration.ofSeconds(6))
+                    .GET()
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            lastRequestTimestamp = System.currentTimeMillis();
+
+            if (response.statusCode() == 200) {
+                JsonNode root = objectMapper.readTree(response.body());
+                List<Map<String, Object>> results = new ArrayList<>();
+                if (root.isArray()) {
+                    int idx = 0;
+                    for (JsonNode item : root) {
+                        double latVal = item.path("lat").asDouble(Double.NaN);
+                        double lngVal = item.path("lon").asDouble(Double.NaN);
+                        if (!Double.isFinite(latVal) || !Double.isFinite(lngVal)) {
+                            idx++;
+                            continue;
+                        }
+                        JsonNode addr = item.path("address");
+                        String displayName = item.path("display_name").asText("");
+                        String primaryName = item.path("name").asText("").trim();
+                        if (primaryName.isEmpty()) {
+                            primaryName = getFirstNonEmpty(addr, "suburb", "neighbourhood", "road", "city", "town", "village");
+                        }
+                        if (primaryName.isEmpty() && !displayName.isEmpty()) {
+                            int commaIdx = displayName.indexOf(',');
+                            primaryName = commaIdx > 0 ? displayName.substring(0, commaIdx).trim() : displayName;
+                        }
+
+                        List<String> localityParts = new ArrayList<>();
+                        String sub = getFirstNonEmpty(addr, "suburb", "neighbourhood");
+                        String city = getFirstNonEmpty(addr, "city", "town", "village", "state_district");
+                        String state = addr.path("state").asText("").trim();
+                        if (!sub.isEmpty()) localityParts.add(sub);
+                        if (!city.isEmpty()) localityParts.add(city);
+                        if (!state.isEmpty()) localityParts.add(state);
+
+                        String locality = localityParts.isEmpty() ? displayName : String.join(", ", localityParts);
+                        Map<String, Object> mapped = new java.util.LinkedHashMap<>();
+                        mapped.put("id", item.path("place_id").asText(String.valueOf(idx)));
+                        mapped.put("name", primaryName);
+                        mapped.put("locality", locality);
+                        mapped.put("displayName", displayName.isEmpty() ? primaryName : displayName);
+                        mapped.put("lat", latVal);
+                        mapped.put("lng", lngVal);
+                        results.add(mapped);
+                        idx++;
+                    }
+                }
+                List<Map<String, Object>> immutable = Collections.unmodifiableList(results);
+                searchCache.put(cacheKey, immutable);
+                return immutable;
+            } else if (response.statusCode() == 429 || response.statusCode() == 503) {
+                cooldownUntilTimestamp = System.currentTimeMillis() + cooldownMs;
+                log.warn("Nominatim search rate limited (HTTP {}). Activating cooldown.", response.statusCode());
+                throw new IllegalStateException("Upstream geocoding service rate limited (HTTP " + response.statusCode() + ").");
+            } else {
+                log.warn("Nominatim search returned HTTP {}", response.statusCode());
+                throw new IllegalStateException("Upstream geocoding service returned HTTP " + response.statusCode() + ".");
+            }
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Nominatim search lookup failed: {}", e.getMessage());
+            throw new IllegalStateException("Unable to reach geocoding service right now.", e);
         } finally {
             if (acquired) {
                 rateLimitLock.unlock();

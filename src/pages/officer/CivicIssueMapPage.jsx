@@ -13,7 +13,7 @@ import { complaintService, hasValidCoordinates } from '../../services/complaintS
 import { translateCategory, translateErrorMessage } from '../../utils/i18nHelpers';
 
 export const CivicIssueMapPage = () => {
-  const { showToast } = useApp();
+  const { showToast, currentUser } = useApp();
   const { t } = useTranslation();
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -403,7 +403,7 @@ export const CivicIssueMapPage = () => {
             onSelectComplaint={(c) => setSelectedComplaint(c)}
             searchedLocation={searchedLocation}
             height="100%"
-            getDetailUrl={(c) => `/officer/complaints/${c.id}/review`}
+            getDetailUrl={(c) => currentUser?.role === 'SUPERVISOR' ? '/supervisor/escalations' : `/officer/complaints/${c.id}/review`}
           />
         </div>
       </div>

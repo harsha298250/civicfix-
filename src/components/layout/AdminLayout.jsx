@@ -41,6 +41,7 @@ export const AdminLayout = () => {
     },
     { label: t('nav.rolesMatrix'), path: '/admin/roles', icon: 'verified_user' },
     { label: 'SLA & Performance Analytics', path: '/admin/analytics', icon: 'monitoring' },
+    { label: t('nav.liveIssueMap'), path: '/admin/map', icon: 'map' },
     { label: t('nav.platformAnalytics'), path: '/admin/activity', icon: 'analytics' },
     { label: t('nav.auditLedger'), path: '/admin/audit-logs', icon: 'receipt_long' },
     { label: t('nav.systemSettings'), path: '/admin/settings', icon: 'settings' },

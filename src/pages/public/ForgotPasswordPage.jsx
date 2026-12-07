@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../../context/LanguageContext';
 import LanguageToggle from '../../components/common/LanguageToggle';
@@ -12,9 +12,15 @@ export const ForgotPasswordPage = () => {
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = setTimeout(() => setCooldownSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldownSeconds]);
+
+  const sendResetRequest = async () => {
     if (!email.trim()) {
       setErrorMessage(t('auth.registeredEmailLabel'));
       return;
@@ -30,11 +36,17 @@ export const ForgotPasswordPage = () => {
         await authService.forgotPassword(email.trim());
       }
       setSubmitted(true);
+      setCooldownSeconds(60);
     } catch (err) {
       setErrorMessage(err.message || t('auth.errorUnreachable'));
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await sendResetRequest();
   };
 
   return (
@@ -77,9 +89,22 @@ export const ForgotPasswordPage = () => {
               </p>
             </div>
 
-            <div className="p-3 bg-surface-container-low rounded-xl border border-outline-variant/30 text-[11px] text-on-surface-variant space-y-1">
+            <div className="p-3 bg-surface-container-low rounded-xl border border-outline-variant/30 text-[11px] text-on-surface-variant space-y-2">
               <span className="font-semibold block text-on-surface">{t('auth.didntReceiveEmail')}</span>
               <p>{t('auth.didntReceiveEmailDesc')}</p>
+              <button
+                type="button"
+                onClick={sendResetRequest}
+                disabled={loading || cooldownSeconds > 0}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs font-semibold text-primary hover:bg-surface-container disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[15px]">refresh</span>
+                <span>
+                  {cooldownSeconds > 0
+                    ? `Resend available in ${cooldownSeconds}s`
+                    : (t('auth.resendResetLink', 'Resend Reset Link'))}
+                </span>
+              </button>
             </div>
 
             <div className="pt-2 text-center">

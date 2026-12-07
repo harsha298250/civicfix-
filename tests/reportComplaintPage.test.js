@@ -30,9 +30,17 @@ describe('ReportComplaintPage — Regression Tests (i18n & Mount Integrity)', ()
           path: 'leaflet-stub',
           namespace: 'stub'
         }));
+        build.onResolve({ filter: /^leaflet\/dist\/leaflet\.css$/ }, () => ({
+          path: 'leaflet-css-stub',
+          namespace: 'stub'
+        }));
         build.onResolve({ filter: /context\/AppContext$/ }, () => ({
           path: 'app-context-stub',
           namespace: 'stub'
+        }));
+        build.onLoad({ filter: /^leaflet-css-stub$/, namespace: 'stub' }, () => ({
+          contents: '',
+          loader: 'css'
         }));
         build.onLoad({ filter: /^leaflet-stub$/, namespace: 'stub' }, () => ({
           contents: `export default { divIcon: () => ({}), map: () => ({ setView: () => {}, on: () => {}, invalidateSize: () => {}, remove: () => {} }), tileLayer: () => ({ on: () => {}, addTo: () => {} }), marker: () => ({ on: () => {}, addTo: () => {}, setLatLng: () => {} }), circle: () => ({ addTo: () => {}, setLatLng: () => {}, setRadius: () => {} }) };`,

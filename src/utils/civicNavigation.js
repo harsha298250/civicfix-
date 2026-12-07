@@ -104,24 +104,19 @@ export function findIssuesAlongRoute(routeLatLngs, complaints, maxDistanceMeters
 }
 
 /**
- * Searches OpenStreetMap Nominatim for Tamil Nadu / India place suggestions.
- * Respects abort signal to prevent stale out-of-order responses.
+ * Searches OpenStreetMap Nominatim via the CivicFix Spring Boot GIS proxy (`/api/gis/search`).
+ * Preserves AbortController stale-request cancellation, Tamil Nadu bias, and clean error reporting.
  */
 export async function searchNominatimPlaces(query, signal) {
   const trimmed = String(query || '').trim();
   if (trimmed.length < 2) {
     return { ok: true, results: [] };
   }
-  const params = new URLSearchParams({
-    format: 'json',
-    q: trimmed,
-    countrycodes: 'in',
-    viewbox: '76.2,13.6,80.4,8.0',
-    bounded: '0',
-    limit: '6',
-    addressdetails: '1'
-  });
-  const url = `https://nominatim.openstreetmap.org/search?${params.toString()}`;
+  const apiBase = (
+    (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
+    '/api'
+  ).replace(/\/+$/, '');
+  const url = `${apiBase}/gis/search?q=${encodeURIComponent(trimmed)}`;
   try {
     const resp = await fetch(url, {
       signal,
@@ -130,12 +125,12 @@ export async function searchNominatimPlaces(query, signal) {
     if (!resp.ok) {
       return { ok: false, results: [], error: `Location suggestions unavailable (HTTP ${resp.status}).` };
     }
-    const raw = await resp.json();
-    const list = Array.isArray(raw) ? raw : [];
-    const results = list
+    const payload = await resp.json();
+    const raw = Array.isArray(payload?.data) ? payload.data : (Array.isArray(payload) ? payload : []);
+    const results = raw
       .map((item, idx) => {
         const lat = Number(item?.lat);
-        const lng = Number(item?.lon);
+        const lng = Number(item?.lng ?? item?.lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
         const addr = item.address || {};
         const primaryName =
@@ -146,17 +141,24 @@ export async function searchNominatimPlaces(query, signal) {
           addr.city ||
           addr.town ||
           addr.village ||
-          String(item.display_name || '').split(',')[0];
-        const localityParts = [
-          addr.suburb || addr.neighbourhood,
-          addr.city || addr.town || addr.village || addr.state_district,
-          addr.state
-        ].filter(Boolean);
+          String(item.displayName || item.display_name || '').split(',')[0];
+        const locality =
+          item.locality ||
+          [
+            addr.suburb || addr.neighbourhood,
+            addr.city || addr.town || addr.village || addr.state_district,
+            addr.state
+          ]
+            .filter(Boolean)
+            .join(', ') ||
+          item.displayName ||
+          item.display_name ||
+          primaryName;
         return {
-          id: String(item.place_id || idx),
+          id: String(item.id || item.place_id || idx),
           name: primaryName,
-          locality: localityParts.join(', ') || item.display_name,
-          displayName: item.display_name || primaryName,
+          locality,
+          displayName: item.displayName || item.display_name || primaryName,
           lat,
           lng
         };

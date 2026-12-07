@@ -11,6 +11,7 @@ public class FirebaseSessionRequest {
     private String ward;
     private String phone;
     private Boolean rememberMe;
+    private Boolean loginOnly;
 
     public FirebaseSessionRequest() {}
 
@@ -63,5 +64,13 @@ public class FirebaseSessionRequest {
 
     public void setRememberMe(Boolean rememberMe) {
         this.rememberMe = rememberMe;
+    }
+
+    public Boolean getLoginOnly() {
+        return loginOnly;
+    }
+
+    public void setLoginOnly(Boolean loginOnly) {
+        this.loginOnly = loginOnly;
     }
 }

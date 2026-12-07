@@ -7,6 +7,7 @@ import { StatusBadge } from '../../components/common/StatusBadge';
 import { PriorityBadge } from '../../components/common/PriorityBadge';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
 import { TamilNaduOverviewMap } from '../../components/common/TamilNaduOverviewMap';
+import CivicNavigationPanel from '../../components/common/CivicNavigationPanel';
 import { CATEGORIES } from '../../constants/statusConstants';
 import { TAMIL_NADU_DISTRICTS } from '../../constants/tamilNaduDistricts';
 
@@ -21,6 +22,8 @@ export const CitizenIssueMapPage = () => {
   const [activeStatus, setActiveStatus] = useState('ALL');
   const [activeDistrict, setActiveDistrict] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showRoutePlanner, setShowRoutePlanner] = useState(false);
+  const [activeRouteGeometry, setActiveRouteGeometry] = useState(null);
 
   const fetchComplaints = useCallback(() => {
     setLoading(true);
@@ -137,6 +140,20 @@ export const CitizenIssueMapPage = () => {
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={() => setShowRoutePlanner((prev) => !prev)}
+              aria-expanded={showRoutePlanner}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                showRoutePlanner
+                  ? 'bg-teal-50 border-teal-300 text-teal-800'
+                  : 'bg-surface-container-low border-outline-variant/40 text-on-surface hover:bg-surface-container'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">directions</span>
+              <span>{t('publicMap.routePlannerTitle', 'Civic Route Planner')}</span>
+            </button>
+
             <Link
               to="/citizen/complaints/new"
               className="px-4 py-2 bg-primary-container hover:bg-primary text-white text-xs font-semibold rounded-xl shadow-sm transition-all flex items-center gap-1.5"
@@ -216,6 +233,14 @@ export const CitizenIssueMapPage = () => {
           </span>
         </div>
       </div>
+
+      {showRoutePlanner && (
+        <CivicNavigationPanel
+          complaints={filtered}
+          onRouteChange={setActiveRouteGeometry}
+          onSelectComplaint={(c) => setSelectedComplaint(c)}
+        />
+      )}
 
       {/* Main Map + Inspection Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[650px]">
@@ -325,6 +350,7 @@ export const CitizenIssueMapPage = () => {
               complaints={filtered}
               selectedComplaintId={selectedComplaint?.id}
               onSelectComplaint={(c) => setSelectedComplaint(c)}
+              routeGeometry={activeRouteGeometry}
               height="100%"
             />
           )}

@@ -110,4 +110,49 @@ class Stage2SecurityAndFilterRegressionTest {
         assertTrue(execPdf.contains("deptItems.isEmpty()"));
         assertTrue(execPdf.contains("safeText("));
     }
+
+    @Test
+    void gisSearchProxyValidationAndOsrmCspAreConfigured() throws Exception {
+        com.civicfix.gis.GisService gisService = new com.civicfix.gis.GisService(new com.fasterxml.jackson.databind.ObjectMapper());
+        assertTrue(gisService.searchPlaces("a").isEmpty());
+        assertTrue(gisService.searchPlaces(null).isEmpty());
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> gisService.searchPlaces("a".repeat(121))
+        );
+
+        String secConfig = Files.readString(Path.of("src/main/java/com/civicfix/config/SecurityConfig.java"));
+        assertTrue(secConfig.contains("https://router.project-osrm.org"));
+
+        String gisController = Files.readString(Path.of("src/main/java/com/civicfix/gis/GisController.java"));
+        assertTrue(gisController.contains("@GetMapping(\"/search\")"));
+    }
+
+    @Test
+    void googleSignInRemainsLoginOnlyWithoutAutoProvisioning() throws Exception {
+        FirebaseTokenClaims googleClaims = new FirebaseTokenClaims(
+                "uid-g-1",
+                "newuser@example.com",
+                true,
+                "Google User",
+                java.util.Map.of("firebase", java.util.Map.of("sign_in_provider", "google.com"))
+        );
+        assertTrue(googleClaims.isGoogleProvider());
+
+        FirebaseTokenClaims passwordClaims = new FirebaseTokenClaims(
+                "uid-p-1",
+                "citizen@example.com",
+                true,
+                "Citizen User",
+                java.util.Map.of("firebase", java.util.Map.of("sign_in_provider", "password"))
+        );
+        org.junit.jupiter.api.Assertions.assertFalse(passwordClaims.isGoogleProvider());
+
+        String fbService = Files.readString(Path.of("src/main/java/com/civicfix/auth/firebase/FirebaseAuthService.java"));
+        assertTrue(fbService.contains("Your Google account is not registered with CivicFix"));
+        assertTrue(fbService.contains("claims.isGoogleProvider()"));
+
+        String fbFilter = Files.readString(Path.of("src/main/java/com/civicfix/auth/firebase/FirebaseAuthenticationFilter.java"));
+        assertTrue(fbFilter.contains("claims.isGoogleProvider()"));
+    }
 }

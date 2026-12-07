@@ -38,4 +38,13 @@ public class FirebaseTokenClaims {
     public Map<String, Object> getClaims() {
         return claims;
     }
+
+    public boolean isGoogleProvider() {
+        Object fbObj = claims.get("firebase");
+        if (fbObj instanceof Map<?, ?> fbMap) {
+            Object provider = fbMap.get("sign_in_provider");
+            return provider != null && "google.com".equalsIgnoreCase(String.valueOf(provider).trim());
+        }
+        return false;
+    }
 }

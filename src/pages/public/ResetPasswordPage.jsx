@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { useTranslation } from '../../context/LanguageContext';
 import LanguageToggle from '../../components/common/LanguageToggle';
@@ -17,14 +17,46 @@ export const ResetPasswordPage = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState(Boolean(isFirebaseCode && rawToken.trim()));
+  const [invalidCode, setInvalidCode] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!isFirebaseCode || !rawToken.trim() || !firebaseAuthService.isConfigured()) {
+      setVerifyingCode(false);
+      return;
+    }
+    firebaseAuthService.verifyPasswordResetCodeToken(rawToken.trim())
+      .then(() => {
+        if (active) setVerifyingCode(false);
+      })
+      .catch(() => {
+        if (active) {
+          setInvalidCode(true);
+          setVerifyingCode(false);
+        }
+      });
+    return () => { active = false; };
+  }, [isFirebaseCode, rawToken]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
 
-    if (!rawToken.trim()) {
+    if (verifyingCode) {
+    return (
+      <div className="w-full min-h-[calc(100vh-64px)] flex flex-col items-center justify-center p-4 sm:p-6 bg-surface">
+        <div className="w-full max-w-md mx-auto bg-surface-container-lowest rounded-2xl p-6 sm:p-8 shadow-xl border border-outline-variant/40 text-center space-y-3">
+          <span className="material-symbols-outlined animate-spin text-3xl text-primary">progress_activity</span>
+          <p className="text-sm text-on-surface-variant">{t('common.loading')}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!rawToken.trim() || invalidCode) {
       setErrorMessage(t('auth.invalidResetLinkDesc'));
       return;
     }
@@ -56,7 +88,18 @@ export const ResetPasswordPage = () => {
     }
   };
 
-  if (!rawToken.trim()) {
+  if (verifyingCode) {
+    return (
+      <div className="w-full min-h-[calc(100vh-64px)] flex flex-col items-center justify-center p-4 sm:p-6 bg-surface">
+        <div className="w-full max-w-md mx-auto bg-surface-container-lowest rounded-2xl p-6 sm:p-8 shadow-xl border border-outline-variant/40 text-center space-y-3">
+          <span className="material-symbols-outlined animate-spin text-3xl text-primary">progress_activity</span>
+          <p className="text-sm text-on-surface-variant">{t('common.loading')}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!rawToken.trim() || invalidCode) {
     return (
       <div className="w-full min-h-[calc(100vh-64px)] flex flex-col items-center justify-center p-4 sm:p-6 bg-surface">
         <div className="w-full max-w-md mx-auto bg-surface-container-lowest rounded-2xl p-6 sm:p-8 shadow-xl border border-outline-variant/40 space-y-6 text-center">
@@ -160,6 +203,7 @@ export const ResetPasswordPage = () => {
                 <input
                   id="new-pass"
                   type={showPass ? 'text' : 'password'}
+                  autoComplete="new-password"
                   required
                   placeholder={t('auth.newPasswordPlaceholder')}
                   value={password}
@@ -193,6 +237,7 @@ export const ResetPasswordPage = () => {
                 <input
                   id="confirm-pass"
                   type={showPass ? 'text' : 'password'}
+                  autoComplete="new-password"
                   required
                   placeholder={t('auth.confirmNewPasswordPlaceholder')}
                   value={confirmPassword}

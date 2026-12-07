@@ -19,6 +19,7 @@ const LocationAutocompleteInput = ({
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [lookupError, setLookupError] = useState('');
+  const [retryNonce, setRetryNonce] = useState(0);
   const reqSeqRef = useRef(0);
 
   useEffect(() => {
@@ -53,7 +54,7 @@ const LocationAutocompleteInput = ({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [value, selectedCoords]);
+  }, [value, selectedCoords, retryNonce]);
 
   const handleKeyDown = (e) => {
     if (!open || suggestions.length === 0) return;
@@ -129,7 +130,16 @@ const LocationAutocompleteInput = ({
         </p>
       )}
       {lookupError && !selectedCoords && (
-        <p className="text-[10px] text-amber-700">{lookupError}</p>
+        <div className="flex items-center justify-between gap-2 text-[10px] text-amber-700 dark:text-amber-300">
+          <span>{lookupError}</span>
+          <button
+            type="button"
+            onClick={() => setRetryNonce((n) => n + 1)}
+            className="font-semibold underline hover:text-primary shrink-0"
+          >
+            Retry
+          </button>
+        </div>
       )}
 
       {open && !selectedCoords && suggestions.length > 0 && (
@@ -282,7 +292,7 @@ export const CivicNavigationPanel = ({ complaints = [], onRouteChange, onSelectC
       </div>
 
       <form onSubmit={handleCalculateRoute} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start">
-        <div className="sm:col-span-5">
+        <div className="sm:col-span-4">
           <LocationAutocompleteInput
             id="nav-start"
             label={t('publicMap.startLocation') || 'Start Location'}
@@ -314,6 +324,23 @@ export const CivicNavigationPanel = ({ complaints = [], onRouteChange, onSelectC
               </button>
             }
           />
+        </div>
+
+        <div className="sm:col-span-1 flex items-center justify-center sm:pt-5">
+          <button
+            type="button"
+            onClick={() => {
+              setStartQuery(endQuery);
+              setEndQuery(startQuery);
+              setStartCoords(endCoords);
+              setEndCoords(startCoords);
+            }}
+            title="Swap start and destination"
+            aria-label="Swap start and destination locations"
+            className="min-w-[36px] min-h-[36px] rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline-variant/40 text-on-surface flex items-center justify-center"
+          >
+            <span className="material-symbols-outlined text-[18px]">swap_horiz</span>
+          </button>
         </div>
 
         <div className="sm:col-span-5">

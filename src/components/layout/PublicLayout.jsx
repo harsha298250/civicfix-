@@ -42,8 +42,8 @@ export const PublicLayout = () => {
       )}
 
       {/* Top Navigation Bar matching Stitch Public Landing Page */}
-      <header className="sticky top-0 z-40 w-full bg-surface-container-lowest/90 backdrop-blur-md shadow-sm transition-all border-b border-outline-variant/30">
-        <div className="max-w-7xl mx-auto px-2 sm:px-6 h-16 flex items-center justify-between gap-1.5">
+      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-surface-container-lowest/90 backdrop-blur-md shadow-sm transition-all border-b border-outline-variant/30">
+        <div className="max-w-7xl mx-auto px-2 sm:px-6 h-16 flex items-center justify-between gap-1 sm:gap-2 min-w-0">
           {/* Logo + Brand */}
           <Link to="/" className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
             <div className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-primary-container text-on-primary flex items-center justify-center shadow-sm">
@@ -82,8 +82,8 @@ export const PublicLayout = () => {
           </nav>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-1 sm:gap-3 shrink-0">
-            <div className="hidden sm:inline-flex">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0 min-w-0">
+            <div className="hidden md:inline-flex">
               <InstallPwaButton />
             </div>
             <ThemeToggle />
@@ -91,13 +91,13 @@ export const PublicLayout = () => {
 
             <Link
               to="/login"
-              className="hidden sm:inline-flex items-center justify-center h-9 px-4 rounded-lg font-label-md text-label-md text-on-surface hover:bg-surface-container transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap"
+              className="hidden md:inline-flex items-center justify-center h-9 px-3 lg:px-4 rounded-lg font-label-md text-label-md text-on-surface hover:bg-surface-container transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap"
             >
               {t('auth.signInButton')}
             </Link>
             <Link
               to="/citizen/complaints/new"
-              className="hidden sm:inline-flex items-center gap-1.5 bg-primary-container text-white hover:bg-primary h-8 sm:h-9 px-2 sm:px-4 rounded-lg font-label-md text-xs sm:text-label-md shadow-sm transition-all hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary whitespace-nowrap shrink-0"
+              className="hidden md:inline-flex items-center gap-1.5 bg-primary-container text-white hover:bg-primary h-9 px-3 lg:px-4 rounded-lg font-label-md text-xs sm:text-label-md shadow-sm transition-all hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary whitespace-nowrap shrink-0"
               aria-label={t('citizenDashboard.reportNewDefect')}
             >
               <span className="material-symbols-outlined text-[18px]">add_location_alt</span>

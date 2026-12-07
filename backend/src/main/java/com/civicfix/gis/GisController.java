@@ -37,6 +37,18 @@ public class GisController {
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
+    @GetMapping("/search")
+    public ResponseEntity<ApiResponse<java.util.List<java.util.Map<String, Object>>>> searchPlaces(
+            @RequestParam(name = "q", defaultValue = "") String query) {
+        try {
+            return ResponseEntity.ok(ApiResponse.success(gisService.searchPlaces(query)));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(ex.getMessage()));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(503).body(ApiResponse.error(ex.getMessage()));
+        }
+    }
+
     @GetMapping("/boundaries/state")
     public ResponseEntity<ApiResponse<JsonNode>> getStateBoundary() {
         JsonNode boundary = gisService.getStateBoundaryGeoJson();

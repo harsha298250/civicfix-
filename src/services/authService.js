@@ -1,11 +1,12 @@
 import { INITIAL_USERS } from './mockData.js';
 import { apiClient } from './apiClient.js';
-import { firebaseAuthService } from './firebaseAuth.js';
 import {
   formatIndianPhone,
   normalizeIndianPhone,
   normalizeEmail
 } from '../utils/phoneUtils.js';
+
+const getFirebaseAuth = () => import('./firebaseAuth.js').then((m) => m.firebaseAuthService);
 
 // In-memory active session user state (no persistent credentials or sessions stored in localStorage)
 let activeSessionUser = null;
@@ -53,8 +54,9 @@ export const authService = {
       // Backend may be offline or unreachable, ignore network failure on logout
     }
     try {
-      if (firebaseAuthService && typeof firebaseAuthService.signOut === 'function') {
-        await firebaseAuthService.signOut();
+      const fb = await getFirebaseAuth();
+      if (fb && typeof fb.signOut === 'function') {
+        await fb.signOut();
       }
     } catch (e) {
       // Ignore client-side Firebase teardown error
@@ -66,11 +68,15 @@ export const authService = {
    */
   checkSession: async () => {
     try {
-      if (firebaseAuthService && typeof firebaseAuthService.waitForInitialAuth === 'function') {
-        try {
-          await firebaseAuthService.waitForInitialAuth();
-        } catch (e) {
-          // Non-fatal if Firebase auth initialization times out
+      const isPublicLanding = typeof window !== 'undefined' && (window.location.pathname === '/' || window.location.pathname === '/map');
+      if (!isPublicLanding || activeSessionUser) {
+        const fb = await getFirebaseAuth();
+        if (fb && typeof fb.waitForInitialAuth === 'function') {
+          try {
+            await fb.waitForInitialAuth();
+          } catch (e) {
+            // Non-fatal if Firebase auth initialization times out
+          }
         }
       }
       const res = await apiClient.auth.getCurrentUser();
@@ -145,8 +151,9 @@ export const authService = {
     const trimmed = identifier.trim();
 
     // 1. Primary Authentication Path: Firebase Email/Password
-    if (firebaseAuthService && typeof firebaseAuthService.isConfigured === 'function' && firebaseAuthService.isConfigured()) {
-      return firebaseAuthService.signInWithEmail(trimmed, password, rememberMe);
+    const fb = await getFirebaseAuth();
+    if (fb && typeof fb.isConfigured === 'function' && fb.isConfigured()) {
+      return fb.signInWithEmail(trimmed, password, rememberMe);
     }
 
     // 2. Fallback Path: Server-Authoritative Spring Boot / PostgreSQL login (for offline tests & unconfigured dev)
@@ -255,14 +262,16 @@ export const authService = {
    * Log in via Firebase Email/Password Authentication and establish Spring Boot session
    */
   loginWithFirebase: async (email, password, rememberMe = false) => {
-    return firebaseAuthService.signInWithEmail(email, password, rememberMe);
+    const fb = await getFirebaseAuth();
+    return fb.signInWithEmail(email, password, rememberMe);
   },
 
   /**
    * Register Citizen via Firebase Email/Password Authentication and establish Spring Boot session
    */
   registerWithFirebase: async (formData) => {
-    return firebaseAuthService.registerCitizen(formData);
+    const fb = await getFirebaseAuth();
+    return fb.registerCitizen(formData);
   },
 
   /**
@@ -324,9 +333,10 @@ export const authService = {
   },
 
   forgotPassword: async (email) => {
-    if (firebaseAuthService.isConfigured()) {
+    const fb = await getFirebaseAuth();
+    if (fb && fb.isConfigured()) {
       try {
-        await firebaseAuthService.sendPasswordReset(email);
+        await fb.sendPasswordReset(email);
         return { message: 'Password reset link sent successfully via Firebase.' };
       } catch (err) {
         // Fallback to backend API if Firebase reset fails
@@ -336,9 +346,10 @@ export const authService = {
   },
 
   resetPassword: async (token, newPassword) => {
-    if (firebaseAuthService.isConfigured() && token && token.length > 50) {
+    const fb = await getFirebaseAuth();
+    if (fb && fb.isConfigured() && token && token.length > 50) {
       try {
-        await firebaseAuthService.confirmPasswordResetCode(token, newPassword);
+        await fb.confirmPasswordResetCode(token, newPassword);
         return { message: 'Password has been reset successfully via Firebase.' };
       } catch (err) {
         // Fallback to backend API

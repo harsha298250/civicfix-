@@ -20,7 +20,7 @@ describe('Critical Production Auth, Connectivity & UI Repair Tests', () => {
   test('authService.logout calls apiClient.auth.logout before firebaseAuthService.signOut so Bearer token is preserved', () => {
     const src = readSrc('src/services/authService.js');
     const apiLogoutIdx = src.indexOf('await apiClient.auth.logout()');
-    const fbSignOutIdx = src.indexOf('await firebaseAuthService.signOut()');
+    const fbSignOutIdx = src.indexOf('await fb.signOut()');
     assert.ok(apiLogoutIdx > -1 && fbSignOutIdx > -1);
     assert.ok(apiLogoutIdx < fbSignOutIdx, 'Backend logout must run before Firebase signOut clears Bearer token');
   });
@@ -63,7 +63,7 @@ describe('Critical Production Auth, Connectivity & UI Repair Tests', () => {
 
   test('PublicLayout compacts mobile header controls to prevent 375px/430px wrapping and clipping', () => {
     const src = readSrc('src/components/layout/PublicLayout.jsx');
-    assert.match(src, /hidden sm:inline-flex[\s\S]*?<InstallPwaButton \/>/);
+    assert.match(src, /hidden (sm|md):inline-flex[\s\S]*?<InstallPwaButton \/>/);
     assert.match(src, /hidden sm:inline[\s\S]*?citizenDashboard\.reportNewDefect/);
   });
 });

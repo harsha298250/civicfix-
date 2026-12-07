@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { geolocationService } from '../../services/geolocationService';
 import { MAJOR_TN_DISTRICTS, TAMIL_NADU_DISTRICTS } from '../../constants/tamilNaduDistricts';
 

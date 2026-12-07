@@ -52,7 +52,7 @@ describe('Firebase Auth, Google Sign-In & Email Verification Repair Tests', () =
     assert.match(src, /Resend Verification Email/);
     assert.match(src, /Back to Login/);
     assert.match(src, /handleRecoverExistingAccount/);
-    assert.match(src, /handleGoogleRedirectResult/);
+    assert.equal(src.includes('handleGoogleRedirectResult'), false);
   });
 
   test('VerifyEmailPage and LoginPage support completing verified registration and unverified login recovery', () => {

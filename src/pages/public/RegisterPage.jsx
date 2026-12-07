@@ -29,7 +29,6 @@ export const RegisterPage = () => {
   const [showPass, setShowPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [duplicateAccountNotice, setDuplicateAccountNotice] = useState(false);
   const [registrationSuccessEmail, setRegistrationSuccessEmail] = useState(null);
@@ -44,27 +43,6 @@ export const RegisterPage = () => {
     const timer = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
     return () => clearTimeout(timer);
   }, [resendCooldown]);
-
-  useEffect(() => {
-    let mounted = true;
-    if (firebaseAuthService.isConfigured() && typeof firebaseAuthService.handleGoogleRedirectResult === 'function') {
-      setGoogleLoading(true);
-      firebaseAuthService.handleGoogleRedirectResult()
-        .then((user) => {
-          if (!mounted || !user) return;
-          setCurrentUser(user);
-          showToast(`Welcome to CivicFix, ${user.name}!`, 'success');
-          navigate('/citizen/dashboard');
-        })
-        .catch((err) => {
-          if (mounted) setErrorMsg(err.message || 'Google registration failed. Please try again.');
-        })
-        .finally(() => {
-          if (mounted) setGoogleLoading(false);
-        });
-    }
-    return () => { mounted = false; };
-  }, []);
 
   // Password strength calculator
   const calculatePasswordStrength = (pass) => {
@@ -82,87 +60,6 @@ export const RegisterPage = () => {
   };
 
   const strength = calculatePasswordStrength(formData.password);
-
-  // Initialize Google Identity Services if client ID is configured
-  useEffect(() => {
-    const googleClientId = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_CLIENT_ID) || '';
-    if (!googleClientId) return;
-
-    const setupGoogle = () => {
-      if (window.google?.accounts?.id) {
-        try {
-          window.google.accounts.id.initialize({
-            client_id: googleClientId,
-            callback: handleGoogleCredentialResponse,
-            auto_select: false
-          });
-        } catch (e) {
-          console.warn('Google Identity Services initialization warning:', e);
-        }
-      }
-    };
-
-    if (!window.google?.accounts?.id) {
-      const script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.onload = setupGoogle;
-      document.body.appendChild(script);
-    } else {
-      setupGoogle();
-    }
-  }, []);
-
-  const handleGoogleCredentialResponse = async (response) => {
-    if (!response?.credential) return;
-    setGoogleLoading(true);
-    setErrorMsg('');
-
-    try {
-      const user = await authService.loginWithGoogle(response.credential, false);
-      setCurrentUser(user);
-      showToast(`Welcome to CivicFix, ${user.name}!`, 'success');
-      navigate('/citizen/dashboard');
-    } catch (err) {
-      setErrorMsg(err.message || 'Google registration failed. Please try again.');
-    } finally {
-      setGoogleLoading(false);
-    }
-  };
-
-  const handleGoogleSignInClick = async () => {
-    if (firebaseAuthService.isConfigured()) {
-      setGoogleLoading(true);
-      setErrorMsg('');
-      try {
-        const user = await firebaseAuthService.signInWithGoogle(false);
-        if (user?.redirectInitiated) {
-          return;
-        }
-        setCurrentUser(user);
-        showToast(`Welcome to CivicFix, ${user.name}!`, 'success');
-        navigate('/citizen/dashboard');
-      } catch (err) {
-        setErrorMsg(err.message || 'Google registration failed. Please try again.');
-      } finally {
-        setGoogleLoading(false);
-      }
-      return;
-    }
-
-    const googleClientId = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_CLIENT_ID) || '';
-    if (!googleClientId) {
-      setErrorMsg('Google OAuth client ID is not configured (missing VITE_GOOGLE_CLIENT_ID). Please enroll using standard credentials.');
-      return;
-    }
-
-    if (window.google?.accounts?.id) {
-      window.google.accounts.id.prompt();
-    } else {
-      setErrorMsg('Google authentication service is loading. Please try again in a moment.');
-    }
-  };
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -521,41 +418,6 @@ export const RegisterPage = () => {
             </div>
           )}
 
-          {/* Google Sign In / Registration Quick Action */}
-          <button
-            type="button"
-            onClick={handleGoogleSignInClick}
-            disabled={loading || googleLoading}
-            className="w-full min-h-[44px] py-2.5 bg-white hover:bg-slate-50 text-[#18232F] text-sm font-semibold rounded-xl border border-[#CBD5E1] shadow-xs transition-all flex items-center justify-center gap-2.5 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#137A70]"
-          >
-            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-              <path
-                fill="#4285F4"
-                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.15z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.26v3.14C3.25 21.36 7.33 24 12 24z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.59H1.26C.46 8.18 0 9.99 0 12s.46 3.82 1.26 5.41l4.02-3.14z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.25 2.64 1.26 6.59l4.02 3.14c.95-2.83 3.6-4.98 6.72-4.98z"
-              />
-            </svg>
-            <span>{googleLoading ? 'Connecting with Google...' : 'Continue with Google'}</span>
-          </button>
-
-          {/* Or Divider */}
-          <div className="relative flex py-1 items-center">
-            <div className="flex-grow border-t border-[#E2E7ED]"></div>
-            <span className="flex-shrink mx-3 text-[11px] text-[#667384] uppercase font-semibold">Or enroll with details</span>
-            <div className="flex-grow border-t border-[#E2E7ED]"></div>
-          </div>
-
           {/* Contact Mode Selector (Mobile OTP / Email Verification) */}
           <div className="flex p-1 bg-slate-100 rounded-xl gap-1">
             <button
@@ -834,7 +696,7 @@ export const RegisterPage = () => {
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={loading || googleLoading}
+              disabled={loading}
               className="w-full min-h-[44px] py-3 bg-[#137A70] hover:bg-[#0F625B] text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-60"
             >
               {loading ? (
