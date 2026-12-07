@@ -46,14 +46,15 @@ export function computeDensityHotspots(complaints, cellRadiusMeters = 400) {
 
     const isCritical = c.priority === 'CRITICAL';
     const isHigh = c.priority === 'HIGH';
-    const weight = isCritical ? 3.0 : (isHigh ? 2.0 : 1.0);
+    const itemCount = Math.max(1, Number(c.count) || 1);
+    const weight = (isCritical ? 3.0 : (isHigh ? 2.0 : 1.0)) * itemCount;
 
     if (matchedHotspot) {
-      matchedHotspot.count++;
+      matchedHotspot.count += itemCount;
       matchedHotspot.weightedScore += weight;
       matchedHotspot.items.push(c);
-      if (isCritical) matchedHotspot.criticalCount++;
-      if (isHigh) matchedHotspot.highCount++;
+      if (isCritical) matchedHotspot.criticalCount += itemCount;
+      if (isHigh) matchedHotspot.highCount += itemCount;
 
       // Centroid update
       const total = matchedHotspot.items.length;
@@ -63,14 +64,19 @@ export function computeDensityHotspots(complaints, cellRadiusMeters = 400) {
       hotspots.push({
         lat,
         lng,
-        count: 1,
+        count: itemCount,
         weightedScore: weight,
-        criticalCount: isCritical ? 1 : 0,
-        highCount: isHigh ? 1 : 0,
+        criticalCount: isCritical ? itemCount : 0,
+        highCount: isHigh ? itemCount : 0,
         ward: c.ward || c.location?.ward || 'Tamil Nadu',
         items: [c]
       });
     }
+  }
+
+  const maxScore = hotspots.reduce((m, h) => Math.max(m, h.weightedScore), 1);
+  for (const h of hotspots) {
+    h.normalizedIntensity = Math.round((h.weightedScore / maxScore) * 100) / 100;
   }
 
   return hotspots;
@@ -81,30 +87,32 @@ export function computeDensityHotspots(complaints, cellRadiusMeters = 400) {
  *
  * @param {Array} hotspots - Output of computeDensityHotspots
  * @param {Object} [L] - Leaflet instance
+ * @param {number} [zoom] - Current map zoom level for proportional circle sizing
  * @returns {Object} Leaflet layer group
  */
-export function createHotspotLayerGroup(hotspots, L = (typeof window !== 'undefined' ? window.L : globalThis.L)) {
+export function createHotspotLayerGroup(hotspots, L = (typeof window !== 'undefined' ? window.L : globalThis.L), zoom = 11) {
   if (!L || typeof L.layerGroup !== 'function') {
     return null;
   }
   const layerGroup = L.layerGroup();
+  const zoomScale = zoom <= 8 ? 14 : (zoom <= 10 ? 5 : (zoom <= 12 ? 2 : 1));
 
   for (const h of hotspots) {
     let color = '#0D9488';     // Teal: Low density
     let fillColor = '#14B8A6';
-    let fillOpacity = 0.25;
-    let radius = 250;
+    let fillOpacity = 0.28;
+    let radius = 250 * zoomScale;
 
     if (h.criticalCount > 0 || h.weightedScore >= 12 || h.count >= 8) {
       color = '#DC2626';       // Red: Critical density hotspot
       fillColor = '#EF4444';
       fillOpacity = 0.45;
-      radius = Math.min(350 + h.count * 25, 800);
+      radius = Math.min(350 + h.count * 25, 800) * zoomScale;
     } else if (h.highCount > 0 || h.weightedScore >= 6 || h.count >= 4) {
       color = '#D97706';       // Amber: Medium density hotspot
       fillColor = '#F59E0B';
-      fillOpacity = 0.35;
-      radius = Math.min(280 + h.count * 20, 600);
+      fillOpacity = 0.36;
+      radius = Math.min(280 + h.count * 20, 600) * zoomScale;
     }
 
     const circle = L.circle([h.lat, h.lng], {

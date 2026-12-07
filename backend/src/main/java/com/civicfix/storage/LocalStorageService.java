@@ -159,9 +159,7 @@ public class LocalStorageService implements StorageService {
             }
             log.info("Sanitized and stored PNG: {}", storedFilename);
         } else if ("webp".equals(normalizedExtension)) {
-            // WebP magic bytes verified; saved directly without re-encode
-            Files.write(targetPath, fileBytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            log.info("Verified magic bytes and stored WebP: {}", storedFilename);
+            throw new BadRequestException("Raw WebP uploads cannot be decoded or sanitized server-side; please upload a JPEG or PNG image.");
         }
 
         // Return relative public resource URL (no private absolute server paths)

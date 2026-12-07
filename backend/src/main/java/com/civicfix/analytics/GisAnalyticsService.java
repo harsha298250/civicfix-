@@ -147,44 +147,65 @@ public class GisAnalyticsService {
         return items;
     }
 
+    private String appendDateFilters(StringBuilder sql, String ward, OffsetDateTime from, OffsetDateTime to, List<Object> params) {
+        params.add(ward);
+        if (from != null) {
+            sql.append(" AND c.created_at >= ? ");
+            params.add(Timestamp.from(from.toInstant()));
+        }
+        if (to != null) {
+            sql.append(" AND c.created_at <= ? ");
+            params.add(Timestamp.from(to.toInstant()));
+        }
+        return sql.toString();
+    }
+
     private Double computeWardMedianHours(String ward, OffsetDateTime from, OffsetDateTime to) {
-        String sql = """
+        StringBuilder sql = new StringBuilder("""
             SELECT EXTRACT(EPOCH FROM (COALESCE(c.confirmed_at, c.updated_at) - c.created_at)) / 3600.0 AS dur
             FROM complaints c
             WHERE c.deleted_at IS NULL AND TRIM(c.ward) = ? AND c.status IN ('RESOLVED', 'CLOSED')
-        """;
-        List<Double> durs = jdbcTemplate.query(sql, (rs, rowNum) -> rs.getDouble("dur"), ward);
+        """);
+        List<Object> params = new ArrayList<>();
+        String query = appendDateFilters(sql, ward, from, to, params);
+        List<Double> durs = jdbcTemplate.query(query, (rs, rowNum) -> rs.getDouble("dur"), params.toArray());
         var stats = AnalyticsMetricCalculator.calculateDurationStatistics(durs);
         return stats.medianHours();
     }
 
     private Double computeWardSlaCompliance(String ward, OffsetDateTime from, OffsetDateTime to) {
-        String sql = """
+        StringBuilder sql = new StringBuilder("""
             SELECT 
                 COUNT(CASE WHEN c.status IN ('RESOLVED', 'CLOSED') AND (c.sla_due_at IS NULL OR COALESCE(c.confirmed_at, c.updated_at) <= c.sla_due_at) THEN 1 END) AS met_cnt,
                 COUNT(CASE WHEN c.sla_due_at IS NOT NULL THEN 1 END) AS total_with_sla
             FROM complaints c
             WHERE c.deleted_at IS NULL AND TRIM(c.ward) = ?
-        """;
-        return jdbcTemplate.query(sql, rs -> {
+        """);
+        List<Object> params = new ArrayList<>();
+        String query = appendDateFilters(sql, ward, from, to, params);
+        return jdbcTemplate.query(query, rs -> {
             if (rs.next()) {
                 return AnalyticsMetricCalculator.calculateSlaComplianceRate(rs.getLong("met_cnt"), rs.getLong("total_with_sla"));
             }
             return 100.0;
-        }, ward);
+        }, params.toArray());
     }
 
     private Map<String, Long> fetchWardCategoryDist(String ward, OffsetDateTime from, OffsetDateTime to) {
-        String sql = "SELECT c.category, COUNT(*) AS cnt FROM complaints c WHERE c.deleted_at IS NULL AND TRIM(c.ward) = ? GROUP BY c.category";
+        StringBuilder sql = new StringBuilder("SELECT c.category, COUNT(*) AS cnt FROM complaints c WHERE c.deleted_at IS NULL AND TRIM(c.ward) = ?");
+        List<Object> params = new ArrayList<>();
+        String query = appendDateFilters(sql, ward, from, to, params) + " GROUP BY c.category";
         Map<String, Long> map = new LinkedHashMap<>();
-        jdbcTemplate.query(sql, rs -> { map.put(rs.getString("category"), rs.getLong("cnt")); }, ward);
+        jdbcTemplate.query(query, rs -> { map.put(rs.getString("category"), rs.getLong("cnt")); }, params.toArray());
         return map;
     }
 
     private Map<String, Long> fetchWardPriorityDist(String ward, OffsetDateTime from, OffsetDateTime to) {
-        String sql = "SELECT c.priority, COUNT(*) AS cnt FROM complaints c WHERE c.deleted_at IS NULL AND TRIM(c.ward) = ? GROUP BY c.priority";
+        StringBuilder sql = new StringBuilder("SELECT c.priority, COUNT(*) AS cnt FROM complaints c WHERE c.deleted_at IS NULL AND TRIM(c.ward) = ?");
+        List<Object> params = new ArrayList<>();
+        String query = appendDateFilters(sql, ward, from, to, params) + " GROUP BY c.priority";
         Map<String, Long> map = new LinkedHashMap<>();
-        jdbcTemplate.query(sql, rs -> { map.put(rs.getString("priority"), rs.getLong("cnt")); }, ward);
+        jdbcTemplate.query(query, rs -> { map.put(rs.getString("priority"), rs.getLong("cnt")); }, params.toArray());
         return map;
     }
 

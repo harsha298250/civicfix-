@@ -22,8 +22,10 @@ import com.civicfix.user.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.Resource;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -529,14 +531,20 @@ public class ComplaintService {
         validateBoundingBox(minLat, maxLat, minLng, maxLng);
 
         boolean isAdmin = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        boolean isSupervisor = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_SUPERVISOR"));
         boolean isOfficer = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_OFFICER"));
         boolean isWorker = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_WORKER"));
 
         Page<Complaint> page;
 
-        if (isAdmin || isOfficer) {
+        final boolean roleIsAdmin = isAdmin;
+        final boolean roleIsSupervisor = isSupervisor;
+        final boolean roleIsOfficer = isOfficer;
+        final boolean roleIsWorker = isWorker;
+        final String effectiveWard;
+        if (isAdmin || isSupervisor || isOfficer) {
             String targetWard = ward;
-            if (isOfficer && !isAdmin) {
+            if (isOfficer && !isAdmin && !isSupervisor) {
                 if (!principal.hasActiveCrossWardAccess()) {
                     // Default rule: Officers can ONLY access complaints in their assigned ward
                     targetWard = principal.getWard();
@@ -555,40 +563,51 @@ public class ComplaintService {
                     );
                 }
             }
-
-            if (minLat != null) {
-                if (targetWard != null && !targetWard.trim().isEmpty()) {
-                    page = complaintRepository.findBySpatialBoundsAndWard(minLat, maxLat, minLng, maxLng, targetWard.trim(), pageable);
-                } else {
-                    page = complaintRepository.findBySpatialBounds(minLat, maxLat, minLng, maxLng, pageable);
-                }
-            } else if (targetWard != null && !targetWard.trim().isEmpty()) {
-                page = complaintRepository.findByWardIgnoreCaseOrderByCreatedAtDesc(targetWard.trim(), pageable);
-            } else if (status != null) {
-                page = complaintRepository.findByStatusOrderByCreatedAtDesc(status, pageable);
-            } else if (category != null && !category.trim().isEmpty()) {
-                page = complaintRepository.findByCategoryIgnoreCaseOrderByCreatedAtDesc(category.trim(), pageable);
-            } else {
-                page = complaintRepository.findAllByOrderByCreatedAtDesc(pageable);
-            }
-        } else if (isWorker) {
-            if (minLat != null) {
-                page = complaintRepository.findByAssignedWorkerIdAndSpatialBounds(
-                        principal.getId(), minLat, maxLat, minLng, maxLng, pageable);
-            } else if (status != null) {
-                page = complaintRepository.findByAssignedWorkerIdAndStatusOrderByCreatedAtDesc(principal.getId(), status, pageable);
-            } else {
-                page = complaintRepository.findByAssignedWorkerIdOrderByCreatedAtDesc(principal.getId(), pageable);
-            }
+            effectiveWard = (targetWard != null && !targetWard.trim().isEmpty()) ? targetWard.trim() : null;
         } else {
-            // Citizen: Strictly isolated to own complaints
-            if (minLat != null) {
-                page = complaintRepository.findByCitizenIdAndSpatialBounds(
-                        principal.getId(), minLat, maxLat, minLng, maxLng, pageable);
-            } else {
-                page = complaintRepository.findByCitizenIdOrderByCreatedAtDesc(principal.getId(), pageable);
-            }
+            effectiveWard = (ward != null && !ward.trim().isEmpty()) ? ward.trim() : null;
         }
+
+        final String effectiveCategory = (category != null && !category.trim().isEmpty()) ? category.trim() : null;
+        final boolean hasSpatialBounds = (minLat != null && maxLat != null && minLng != null && maxLng != null);
+
+        Specification<Complaint> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (roleIsAdmin || roleIsSupervisor || roleIsOfficer) {
+                if (effectiveWard != null) {
+                    predicates.add(cb.equal(cb.lower(cb.coalesce(root.get("ward"), "")), effectiveWard.toLowerCase(Locale.ROOT)));
+                }
+            } else if (roleIsWorker) {
+                predicates.add(cb.equal(root.get("assignedWorker").get("id"), principal.getId()));
+                if (effectiveWard != null) {
+                    predicates.add(cb.equal(cb.lower(cb.coalesce(root.get("ward"), "")), effectiveWard.toLowerCase(Locale.ROOT)));
+                }
+            } else {
+                // Citizen: Strictly isolated to own complaints
+                predicates.add(cb.equal(root.get("citizen").get("id"), principal.getId()));
+                if (effectiveWard != null) {
+                    predicates.add(cb.equal(cb.lower(cb.coalesce(root.get("ward"), "")), effectiveWard.toLowerCase(Locale.ROOT)));
+                }
+            }
+
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (effectiveCategory != null) {
+                predicates.add(cb.equal(cb.lower(cb.coalesce(root.get("category"), "")), effectiveCategory.toLowerCase(Locale.ROOT)));
+            }
+            if (hasSpatialBounds) {
+                predicates.add(cb.isNotNull(root.get("latitude")));
+                predicates.add(cb.isNotNull(root.get("longitude")));
+                predicates.add(cb.between(root.get("latitude"), minLat, maxLat));
+                predicates.add(cb.between(root.get("longitude"), minLng, maxLng));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        page = complaintRepository.findAll(spec, pageable);
 
         // List view: apply data minimization (isDetailView = false)
         List<ComplaintResponse> dtoList = page.getContent().stream()

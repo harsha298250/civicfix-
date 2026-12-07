@@ -16,10 +16,38 @@ public class RateLimiterService {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimiterService.class);
 
-    private final ConcurrentMap<String, Bucket> buckets = new ConcurrentHashMap<>();
+    private static final int MAX_BUCKETS = 10_000;
+    private static final long STALE_ENTRY_MILLIS = Duration.ofHours(2).toMillis();
+
+    private record BucketEntry(Bucket bucket, long lastAccessedAt) {}
+
+    private final ConcurrentMap<String, BucketEntry> buckets = new ConcurrentHashMap<>();
 
     public Bucket resolveBucket(String key, long capacity, Duration duration) {
-        return buckets.computeIfAbsent(key, k -> createBucket(capacity, duration));
+        long now = System.currentTimeMillis();
+        if (buckets.size() >= MAX_BUCKETS) {
+            evictStaleEntries(now);
+        }
+        BucketEntry entry = buckets.compute(key, (k, existing) -> {
+            if (existing == null) {
+                return new BucketEntry(createBucket(capacity, duration), now);
+            }
+            return new BucketEntry(existing.bucket(), now);
+        });
+        return entry.bucket();
+    }
+
+    private void evictStaleEntries(long now) {
+        buckets.entrySet().removeIf(e -> (now - e.getValue().lastAccessedAt()) > STALE_ENTRY_MILLIS);
+        if (buckets.size() >= MAX_BUCKETS) {
+            int toRemove = buckets.size() - (MAX_BUCKETS / 2);
+            var iterator = buckets.keySet().iterator();
+            while (iterator.hasNext() && toRemove > 0) {
+                iterator.next();
+                iterator.remove();
+                toRemove--;
+            }
+        }
     }
 
     private Bucket createBucket(long capacity, Duration duration) {

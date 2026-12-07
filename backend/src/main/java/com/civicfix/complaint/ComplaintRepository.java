@@ -2,8 +2,10 @@ package com.civicfix.complaint;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,7 +18,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface ComplaintRepository extends JpaRepository<Complaint, UUID> {
+public interface ComplaintRepository extends JpaRepository<Complaint, UUID>, JpaSpecificationExecutor<Complaint> {
+
+    @Override
+    @EntityGraph(attributePaths = {"citizen", "assignedOfficer", "assignedWorker"})
+    Page<Complaint> findAll(Specification<Complaint> spec, Pageable pageable);
 
     Optional<Complaint> findByReferenceIdIgnoreCase(String referenceId);
 
@@ -288,6 +294,24 @@ public interface ComplaintRepository extends JpaRepository<Complaint, UUID> {
 
     @Query("SELECT COUNT(c) FROM Complaint c WHERE c.assignedWorker.id = :workerId AND c.status NOT IN (com.civicfix.complaint.ComplaintStatus.RESOLVED, com.civicfix.complaint.ComplaintStatus.REJECTED) AND c.slaDueAt IS NOT NULL AND c.slaDueAt < :now")
     long countOverdueByAssignedWorkerId(@Param("workerId") UUID workerId, @Param("now") OffsetDateTime now);
+
+    @Query("SELECT c.assignedWorker.id, " +
+           "SUM(CASE WHEN c.status IN :activeStatuses THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN c.status = :assignedStatus THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN c.status = :inProgressStatus THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN c.status IN :completedStatuses THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN c.status NOT IN :terminalStatuses AND c.slaDueAt IS NOT NULL AND c.slaDueAt < :now THEN 1L ELSE 0L END) " +
+           "FROM Complaint c " +
+           "WHERE c.assignedWorker.id IN :workerIds " +
+           "GROUP BY c.assignedWorker.id")
+    List<Object[]> summarizeWorkerWorkloads(
+            @Param("workerIds") java.util.Collection<UUID> workerIds,
+            @Param("activeStatuses") java.util.Collection<ComplaintStatus> activeStatuses,
+            @Param("assignedStatus") ComplaintStatus assignedStatus,
+            @Param("inProgressStatus") ComplaintStatus inProgressStatus,
+            @Param("completedStatuses") java.util.Collection<ComplaintStatus> completedStatuses,
+            @Param("terminalStatuses") java.util.Collection<ComplaintStatus> terminalStatuses,
+            @Param("now") OffsetDateTime now);
 
     // Phase 6: SLA Approaching Deadline Query (Dual Threshold: <= 4h remaining OR >= 80% SLA duration elapsed)
     @Query(value = "SELECT id FROM complaints " +

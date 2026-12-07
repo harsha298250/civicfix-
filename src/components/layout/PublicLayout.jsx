@@ -31,7 +31,7 @@ export const PublicLayout = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-surface font-sans text-on-surface">
+    <div className="min-h-screen flex flex-col bg-surface font-sans text-on-surface overflow-x-hidden">
       <SkipToContent />
       {/* Toast Notification */}
       {toast && (
@@ -43,19 +43,17 @@ export const PublicLayout = () => {
 
       {/* Top Navigation Bar matching Stitch Public Landing Page */}
       <header className="sticky top-0 z-40 w-full bg-surface-container-lowest/90 backdrop-blur-md shadow-sm transition-all border-b border-outline-variant/30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-2 sm:px-6 h-16 flex items-center justify-between gap-1.5">
           {/* Logo + Brand */}
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-primary-container text-on-primary flex items-center justify-center shadow-sm">
-              <span className="material-symbols-outlined text-[20px]">share_location</span>
+          <Link to="/" className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+            <div className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-primary-container text-on-primary flex items-center justify-center shadow-sm">
+              <span className="material-symbols-outlined text-[16px] sm:text-[20px]">share_location</span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="font-title text-title text-on-surface tracking-tight font-bold text-lg">CivicFix</span>
-            </div>
+            <span className="font-title text-title text-on-surface tracking-tight font-bold text-sm sm:text-lg whitespace-nowrap">CivicFix</span>
           </Link>
 
           {/* Center Desktop Nav Links */}
-          <nav className="hidden md:flex items-center gap-6 text-on-surface-variant font-label-md text-label-md">
+          <nav className="hidden lg:flex items-center gap-5 text-on-surface-variant font-label-md text-label-md whitespace-nowrap">
             <button
               type="button"
               onClick={(e) => handleNavClick('how-it-works', e)}
@@ -84,7 +82,7 @@ export const PublicLayout = () => {
           </nav>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-3 shrink-0">
             <div className="hidden sm:inline-flex">
               <InstallPwaButton />
             </div>
@@ -99,15 +97,17 @@ export const PublicLayout = () => {
             </Link>
             <Link
               to="/citizen/complaints/new"
-              className="inline-flex items-center gap-1.5 bg-primary-container text-white hover:bg-primary h-9 px-2.5 sm:px-4 rounded-lg font-label-md text-xs sm:text-label-md shadow-sm transition-all hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 bg-primary-container text-white hover:bg-primary h-8 sm:h-9 px-2 sm:px-4 rounded-lg font-label-md text-xs sm:text-label-md shadow-sm transition-all hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary whitespace-nowrap shrink-0"
               aria-label={t('citizenDashboard.reportNewDefect')}
             >
               <span className="material-symbols-outlined text-[18px]">add_location_alt</span>
               <span className="hidden sm:inline">{t('citizenDashboard.reportNewDefect')}</span>
             </Link>
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              aria-expanded={mobileMenuOpen}
+              className="lg:hidden min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label={t('accessibility.toggleNavigation')}
             >
               <span className="material-symbols-outlined text-[24px]">
@@ -119,7 +119,7 @@ export const PublicLayout = () => {
 
         {/* Mobile dropdown */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-surface-container-lowest border-b border-outline-variant/40 px-4 py-3 flex flex-col gap-2 animate-fade-in text-sm">
+          <div className="lg:hidden bg-surface-container-lowest border-b border-outline-variant/40 px-4 py-3 flex flex-col gap-2 animate-fade-in text-sm">
             <button
               type="button"
               onClick={(e) => handleNavClick('how-it-works', e)}
@@ -210,7 +210,7 @@ export const PublicLayout = () => {
             </ul>
           </div>
         </div>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 mt-8 border-t border-gray-800 text-xs text-gray-500 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 mt-8 border-t border-gray-800 text-xs text-slate-300 flex flex-col sm:flex-row items-center justify-between gap-4">
           <span>{t('footer.copyright')}</span>
           <span>{t('footer.designedWith')}</span>
         </div>

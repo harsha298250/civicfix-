@@ -13,6 +13,8 @@ import offlineStorage from '../utils/offlineStorage.js';
  * - No mock data fallback or fabricated records for invalid/restricted task IDs
  */
 
+let activeSyncPromise = null;
+
 export const workerService = {
   /**
    * Retrieve real-time work orders assigned to the authenticated field worker.
@@ -270,54 +272,64 @@ export const workerService = {
    * @returns {Promise<{total: number, syncedCount: number, failedCount: number}>}
    */
   syncOfflineEvidence: async () => {
-    const pending = await offlineStorage.getPendingEvidence();
-    if (!pending || pending.length === 0) {
-      return { total: 0, syncedCount: 0, failedCount: 0 };
+    if (activeSyncPromise) {
+      return activeSyncPromise;
     }
-
-    let syncedCount = 0;
-    let failedCount = 0;
-
-    for (const item of pending) {
+    activeSyncPromise = (async () => {
       try {
-        await offlineStorage.updateEvidenceStatus(item.id, 'SYNCING');
-        const formData = new FormData();
-        formData.append('notes', item.notes || '');
+        const pending = await offlineStorage.getPendingEvidence();
+        if (!pending || pending.length === 0) {
+          return { total: 0, syncedCount: 0, failedCount: 0 };
+        }
 
-        if (Array.isArray(item.files)) {
-          for (const f of item.files) {
-            const fileObj = offlineStorage.dataUrlToFile(f.dataUrl, f.name || 'repair_photo.jpg', f.type || 'image/jpeg');
-            formData.append('files', fileObj);
+        let syncedCount = 0;
+        let failedCount = 0;
+
+        for (const item of pending) {
+          try {
+            await offlineStorage.updateEvidenceStatus(item.id, 'SYNCING');
+            const formData = new FormData();
+            formData.append('notes', item.notes || '');
+
+            if (Array.isArray(item.files)) {
+              for (const f of item.files) {
+                const fileObj = offlineStorage.dataUrlToFile(f.dataUrl, f.name || 'repair_photo.jpg', f.type || 'image/jpeg');
+                formData.append('files', fileObj);
+              }
+            }
+
+            if (item.latitude !== null && item.latitude !== undefined) {
+              formData.append('latitude', String(item.latitude));
+            }
+            if (item.longitude !== null && item.longitude !== undefined) {
+              formData.append('longitude', String(item.longitude));
+            }
+            if (item.accuracy !== null && item.accuracy !== undefined) {
+              formData.append('accuracy', String(item.accuracy));
+            }
+            if (item.locationNote) {
+              formData.append('locationNote', String(item.locationNote));
+            }
+            if (item.deviceReported) {
+              formData.append('deviceReported', 'true');
+            }
+
+            await apiClient.complaints.submitEvidence(item.taskId, formData);
+            await offlineStorage.removeEvidence(item.id);
+            syncedCount++;
+          } catch (err) {
+            console.error(`Failed to sync offline evidence item ${item.id}:`, err);
+            await offlineStorage.updateEvidenceStatus(item.id, 'FAILED', err.message);
+            failedCount++;
           }
         }
 
-        if (item.latitude !== null && item.latitude !== undefined) {
-          formData.append('latitude', String(item.latitude));
-        }
-        if (item.longitude !== null && item.longitude !== undefined) {
-          formData.append('longitude', String(item.longitude));
-        }
-        if (item.accuracy !== null && item.accuracy !== undefined) {
-          formData.append('accuracy', String(item.accuracy));
-        }
-        if (item.locationNote) {
-          formData.append('locationNote', String(item.locationNote));
-        }
-        if (item.deviceReported) {
-          formData.append('deviceReported', 'true');
-        }
-
-        await apiClient.complaints.submitEvidence(item.taskId, formData);
-        await offlineStorage.removeEvidence(item.id);
-        syncedCount++;
-      } catch (err) {
-        console.error(`Failed to sync offline evidence item ${item.id}:`, err);
-        await offlineStorage.updateEvidenceStatus(item.id, 'FAILED', err.message);
-        failedCount++;
+        return { total: pending.length, syncedCount, failedCount };
+      } finally {
+        activeSyncPromise = null;
       }
-    }
-
-    return { total: pending.length, syncedCount, failedCount };
+    })();
+    return activeSyncPromise;
   },
 
   /**

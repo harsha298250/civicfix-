@@ -196,7 +196,10 @@ public class AdminAnalyticsController {
         String csv = analyticsService.generateCsv(reportType, department, ward, year, startDate, endDate);
         byte[] bytes = csv.getBytes(java.nio.charset.StandardCharsets.UTF_8);
 
-        String filename = "civicfix_analytics_" + reportType.toLowerCase() + "_" + System.currentTimeMillis() + ".csv";
+        String safeReportType = (reportType == null || reportType.isBlank())
+                ? "report"
+                : reportType.toLowerCase().replaceAll("[^a-z0-9_-]", "_");
+        String filename = "civicfix_analytics_" + safeReportType + "_" + System.currentTimeMillis() + ".csv";
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
                 .header(HttpHeaders.CONTENT_TYPE, "text/csv; charset=UTF-8")

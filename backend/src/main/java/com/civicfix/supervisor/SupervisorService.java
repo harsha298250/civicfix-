@@ -27,7 +27,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -365,20 +368,80 @@ public class SupervisorService {
         } else {
             workers = userRepository.findActiveUsersByRoleName(RoleName.WORKER);
         }
-        if (workers == null) {
+        if (workers == null || workers.isEmpty()) {
             return List.of();
         }
 
+        Map<UUID, long[]> workloadByWorker = new HashMap<>();
+        if (complaintRepository != null) {
+            List<UUID> workerIds = workers.stream().map(User::getId).filter(Objects::nonNull).toList();
+            if (!workerIds.isEmpty()) {
+                List<Object[]> rows = complaintRepository.summarizeWorkerWorkloads(
+                        workerIds,
+                        List.of(
+                                com.civicfix.complaint.ComplaintStatus.ASSIGNED,
+                                com.civicfix.complaint.ComplaintStatus.IN_PROGRESS,
+                                com.civicfix.complaint.ComplaintStatus.REWORK_REQUESTED
+                        ),
+                        com.civicfix.complaint.ComplaintStatus.ASSIGNED,
+                        com.civicfix.complaint.ComplaintStatus.IN_PROGRESS,
+                        List.of(
+                                com.civicfix.complaint.ComplaintStatus.RESOLUTION_SUBMITTED,
+                                com.civicfix.complaint.ComplaintStatus.PENDING_CITIZEN_CONFIRMATION,
+                                com.civicfix.complaint.ComplaintStatus.RESOLVED
+                        ),
+                        List.of(
+                                com.civicfix.complaint.ComplaintStatus.RESOLVED,
+                                com.civicfix.complaint.ComplaintStatus.REJECTED
+                        ),
+                        OffsetDateTime.now()
+                );
+                if (rows != null) {
+                    for (Object[] row : rows) {
+                        if (row == null || row.length < 6 || row[0] == null) continue;
+                        workloadByWorker.put((UUID) row[0], new long[]{
+                                row[1] instanceof Number n ? n.longValue() : 0L,
+                                row[2] instanceof Number n ? n.longValue() : 0L,
+                                row[3] instanceof Number n ? n.longValue() : 0L,
+                                row[4] instanceof Number n ? n.longValue() : 0L,
+                                row[5] instanceof Number n ? n.longValue() : 0L
+                        });
+                    }
+                }
+            }
+        }
+
         return workers.stream()
-                .map(this::toWorkerResponseWithWorkload)
+                .map(u -> toWorkerResponseWithWorkload(u, workloadByWorker))
                 .toList();
     }
 
     private SupervisorWorkerResponse toWorkerResponseWithWorkload(User u) {
+        return toWorkerResponseWithWorkload(u, Map.of());
+    }
+
+    private SupervisorWorkerResponse toWorkerResponseWithWorkload(User u, Map<UUID, long[]> workloadByWorker) {
         SupervisorWorkerResponse resp = SupervisorWorkerResponse.fromEntity(u);
         if (resp == null || u == null) return resp;
 
         if (complaintRepository != null) {
+            long[] counts = workloadByWorker.get(u.getId());
+            if (counts != null) {
+                resp.setActiveOrdersCount(counts[0]);
+                resp.setPendingOrdersCount(counts[1]);
+                resp.setInProgressOrdersCount(counts[2]);
+                resp.setCompletedOrdersCount(counts[3]);
+                resp.setOverdueOrdersCount(counts[4]);
+                return resp;
+            }
+            if (!workloadByWorker.isEmpty()) {
+                resp.setActiveOrdersCount(0);
+                resp.setPendingOrdersCount(0);
+                resp.setInProgressOrdersCount(0);
+                resp.setCompletedOrdersCount(0);
+                resp.setOverdueOrdersCount(0);
+                return resp;
+            }
             OffsetDateTime now = OffsetDateTime.now();
             long active = complaintRepository.countByAssignedWorkerIdAndStatusIn(
                     u.getId(),

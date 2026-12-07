@@ -6,6 +6,7 @@ import { officerService } from '../../services/officerService';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { PriorityBadge } from '../../components/common/PriorityBadge';
 import { TamilNaduOverviewMap } from '../../components/common/TamilNaduOverviewMap';
+import CivicNavigationPanel from '../../components/common/CivicNavigationPanel';
 import ClosureTrustBadge from '../../components/common/ClosureTrustBadge';
 import { CATEGORIES } from '../../constants/statusConstants';
 
@@ -25,6 +26,8 @@ export const PublicMapPage = () => {
   const [activeStatus, setActiveStatus] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [trustData, setTrustData] = useState(null);
+  const [showRoutePlanner, setShowRoutePlanner] = useState(false);
+  const [activeRouteGeometry, setActiveRouteGeometry] = useState(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -117,7 +120,20 @@ export const PublicMapPage = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowRoutePlanner((prev) => !prev)}
+              aria-expanded={showRoutePlanner}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold border transition-all ${
+                showRoutePlanner
+                  ? 'bg-teal-50 border-teal-300 text-teal-800'
+                  : 'bg-surface-container-low border-outline-variant/40 text-on-surface hover:bg-surface-container'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]">directions</span>
+              <span>{t('publicMap.routePlannerTitle') || 'Civic Route Planner'}</span>
+            </button>
             <Link
               to="/citizen/complaints/new"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-container hover:bg-primary text-white text-xs font-semibold shadow-sm transition-all"
@@ -146,13 +162,13 @@ export const PublicMapPage = () => {
             </input>
           </div>
 
-          <div className="flex items-center gap-2">
-            <label htmlFor="public-map-category" className="text-tertiary text-[11px] font-semibold uppercase">{t('officerDashboard.category')}:</label>
+          <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
+            <label htmlFor="public-map-category" className="text-tertiary text-[11px] font-semibold uppercase shrink-0">{t('officerDashboard.category')}:</label>
             <select
               id="public-map-category"
               value={activeCategory}
               onChange={(e) => setActiveCategory(e.target.value)}
-              className="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface font-semibold"
+              className="min-w-0 flex-1 sm:flex-initial max-w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface font-semibold"
             >
               <option value="ALL">{t('publicMap.allCategories')}</option>
               {CATEGORIES.map((cat) => (
@@ -163,13 +179,13 @@ export const PublicMapPage = () => {
             </select>
           </div>
 
-          <div className="flex items-center gap-2">
-            <label htmlFor="public-map-status" className="text-tertiary text-[11px] font-semibold uppercase">{t('officerDashboard.status')}:</label>
+          <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
+            <label htmlFor="public-map-status" className="text-tertiary text-[11px] font-semibold uppercase shrink-0">{t('officerDashboard.status')}:</label>
             <select
               id="public-map-status"
               value={activeStatus}
               onChange={(e) => setActiveStatus(e.target.value)}
-              className="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface font-semibold"
+              className="min-w-0 flex-1 sm:flex-initial max-w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface font-semibold"
             >
               <option value="ALL">{t('publicMap.allStatuses')}</option>
               <option value="SUBMITTED">{t('status.SUBMITTED')}</option>
@@ -182,6 +198,14 @@ export const PublicMapPage = () => {
           </div>
         </div>
       </div>
+
+      {showRoutePlanner && (
+        <CivicNavigationPanel
+          complaints={filtered}
+          onRouteChange={setActiveRouteGeometry}
+          onSelectComplaint={(c) => setSelectedComplaint(c)}
+        />
+      )}
 
       {/* Main Grid: List (4 cols) + Map (8 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -245,7 +269,7 @@ export const PublicMapPage = () => {
                   </div>
                   <PriorityBadge priority={c.priority} />
                 </div>
-                <h2 className="font-title text-xs font-bold text-on-surface line-clamp-1">{c.category}</h2>
+                <h2 className="font-title text-xs font-bold text-on-surface line-clamp-1">{c.category ? c.category.replace(/_/g, ' ') : 'General'}</h2>
                 <p className="text-[11px] text-on-surface-variant flex items-center gap-1">
                   <span className="material-symbols-outlined text-[13px] text-tertiary">
                     {c.locationSuppressed ? 'location_disabled' : 'location_on'}
@@ -269,6 +293,7 @@ export const PublicMapPage = () => {
             complaints={filtered}
             selectedComplaintId={selectedComplaint?.id}
             onSelectComplaint={(c) => setSelectedComplaint(c)}
+            routeGeometry={activeRouteGeometry}
             height="100%"
           />
         </div>

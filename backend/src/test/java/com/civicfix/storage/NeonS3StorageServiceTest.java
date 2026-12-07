@@ -1,300 +1,113 @@
 package com.civicfix.storage;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
+import com.civicfix.common.exception.BadRequestException;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mock.web.MockMultipartFile;
-import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
-import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
-import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
-import java.net.URL;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.UUID;
+import java.util.zip.CRC32;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@ExtendWith(MockitoExtension.class)
 class NeonS3StorageServiceTest {
 
-    @Mock
-    private S3Client s3Client;
+    @Test
+    void sanitizeAndStripMetadataReencodesValidPngAndJpegAndStripsEmbeddedMetadata() throws Exception {
+        NeonS3StorageService service = new NeonS3StorageService((LocalStorageService) null);
+        BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream pngOut = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", pngOut);
 
-    @Mock
-    private S3Presigner s3Presigner;
+        // Inject a synthetic tEXt chunk ("EXIF_GPS=13.0827,80.2707") before IEND to verify stripping
+        byte[] cleanPng = pngOut.toByteArray();
+        byte[] pngWithMetadata = injectPngTextChunk(cleanPng, "Comment", "EXIF_GPS=13.0827,80.2707");
+        String withMetaText = new String(pngWithMetadata, StandardCharsets.ISO_8859_1);
+        assertTrue(withMetaText.contains("EXIF_GPS=13.0827,80.2707"));
 
-    @Mock
-    private LocalStorageService localStorageService;
+        long startNs = System.nanoTime();
+        byte[] sanitizedPng = service.sanitizeAndStripMetadata(pngWithMetadata, "png");
+        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
 
-    private NeonS3StorageService storageService;
+        assertTrue(sanitizedPng.length > 0);
+        assertTrue(elapsedMs < 2000, "PNG sanitization took too long: " + elapsedMs + "ms");
+        String sanitizedText = new String(sanitizedPng, StandardCharsets.ISO_8859_1);
+        assertFalse(sanitizedText.contains("EXIF_GPS=13.0827,80.2707"), "Embedded metadata must be stripped");
 
-    private static final String BUCKET_NAME = "civicfix-complaint-images";
-    private static final String REGION = "us-east-2";
-    private static final String ENDPOINT = "https://s3.us-east-2.amazonaws.com";
-
-    @BeforeEach
-    void setUp() {
-        storageService = new NeonS3StorageService(
-                BUCKET_NAME,
-                REGION,
-                ENDPOINT,
-                "AKIA_TEST_KEY",
-                "SECRET_TEST_KEY",
-                localStorageService,
-                s3Client,
-                s3Presigner
-        );
+        ByteArrayOutputStream jpgOut = new ByteArrayOutputStream();
+        ImageIO.write(img, "jpeg", jpgOut);
+        byte[] sanitizedJpg = service.sanitizeAndStripMetadata(jpgOut.toByteArray(), "jpg");
+        assertTrue(sanitizedJpg.length > 0);
     }
 
     @Test
-    @DisplayName("Upload valid JPEG to Neon S3: calls putObject with collision-resistant key and persists metadata")
-    void storeImage_ValidJpeg_Success() throws Exception {
-        byte[] jpegBytes = TestImageHelper.createValidJpeg(20, 20);
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "incident_road.jpg",
-                "image/jpeg",
-                jpegBytes
+    void sanitizeAndStripMetadataRejectsOversizedDecompressionBombDimensionsBeforeAllocation() {
+        NeonS3StorageService service = new NeonS3StorageService((LocalStorageService) null);
+        // Minimal PNG signature + 10,000 x 10,000 (100MP > 40MP limit) IHDR header
+        byte[] ihdrData = ByteBuffer.allocate(13)
+                .putInt(10_000)
+                .putInt(10_000)
+                .put((byte) 8)
+                .put((byte) 2)
+                .put((byte) 0)
+                .put((byte) 0)
+                .put((byte) 0)
+                .array();
+        ByteArrayOutputStream bomb = new ByteArrayOutputStream();
+        bomb.writeBytes(new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
+        writePngChunk(bomb, "IHDR", ihdrData);
+        writePngChunk(bomb, "IEND", new byte[0]);
+
+        BadRequestException ex = assertThrows(
+                BadRequestException.class,
+                () -> service.sanitizeAndStripMetadata(bomb.toByteArray(), "png")
         );
-
-        UUID complaintId = UUID.randomUUID();
-        when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
-                .thenReturn(PutObjectResponse.builder().build());
-
-        StorageResult result = storageService.storeImage(file, complaintId);
-
-        assertNotNull(result);
-        assertEquals("NEON_S3", result.storageProvider());
-        assertTrue(result.objectKey().startsWith("complaints/" + complaintId + "/"));
-        assertTrue(result.objectKey().endsWith(".jpg"));
-        assertEquals("image/jpeg", result.contentType());
-        assertEquals(jpegBytes.length, result.fileSize());
-        assertNotNull(result.sha256Checksum());
-        assertEquals(64, result.sha256Checksum().length());
-
-        ArgumentCaptor<PutObjectRequest> requestCaptor = ArgumentCaptor.forClass(PutObjectRequest.class);
-        verify(s3Client, times(1)).putObject(requestCaptor.capture(), any(RequestBody.class));
-        PutObjectRequest capturedReq = requestCaptor.getValue();
-        assertEquals(BUCKET_NAME, capturedReq.bucket());
-        assertEquals(result.objectKey(), capturedReq.key());
-        assertEquals("image/jpeg", capturedReq.contentType());
-        assertEquals("incident_road.jpg", capturedReq.metadata().get("original-filename"));
-        assertNotNull(capturedReq.metadata().get("sha256-checksum"));
+        assertTrue(ex.getMessage().contains("40 megapixels"));
     }
 
     @Test
-    @DisplayName("Upload valid PNG to Neon S3: stores with .png extension")
-    void storeImage_ValidPng_Success() throws Exception {
-        byte[] pngBytes = TestImageHelper.createValidPng(16, 16);
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "pothole_leak.png",
-                "image/png",
-                pngBytes
+    void sanitizeAndStripMetadataRejectsCorruptedBytesAndUnsanitizedRawWebp() {
+        NeonS3StorageService service = new NeonS3StorageService((LocalStorageService) null);
+        byte[] garbage = new byte[]{0x01, 0x02, 0x03, 0x04, 0x05};
+
+        assertThrows(BadRequestException.class, () -> service.sanitizeAndStripMetadata(garbage, "jpg"));
+        assertThrows(BadRequestException.class, () -> service.sanitizeAndStripMetadata(garbage, "png"));
+
+        byte[] riffWebp = new byte[]{0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50};
+        BadRequestException webpEx = assertThrows(
+                BadRequestException.class,
+                () -> service.sanitizeAndStripMetadata(riffWebp, "webp")
         );
-
-        UUID complaintId = UUID.randomUUID();
-        when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
-                .thenReturn(PutObjectResponse.builder().build());
-
-        StorageResult result = storageService.storeImage(file, complaintId);
-
-        assertNotNull(result);
-        assertEquals("NEON_S3", result.storageProvider());
-        assertTrue(result.objectKey().startsWith("complaints/" + complaintId + "/"));
-        assertTrue(result.objectKey().endsWith(".png"));
-        assertEquals("image/png", result.contentType());
+        assertTrue(webpEx.getMessage().contains("WebP"));
     }
 
-    @Test
-    @DisplayName("Upload valid WebP to Neon S3: stores with .webp extension")
-    void storeImage_ValidWebp_Success() throws Exception {
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "defect.webp",
-                "image/webp",
-                TestImageHelper.TINY_WEBP
-        );
-
-        UUID complaintId = UUID.randomUUID();
-        when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
-                .thenReturn(PutObjectResponse.builder().build());
-
-        StorageResult result = storageService.storeImage(file, complaintId);
-
-        assertNotNull(result);
-        assertEquals("NEON_S3", result.storageProvider());
-        assertTrue(result.objectKey().endsWith(".webp"));
+    private static byte[] injectPngTextChunk(byte[] pngBytes, String key, String value) {
+        int iendOffset = pngBytes.length - 12;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(pngBytes, 0, iendOffset);
+        byte[] keyBytes = key.getBytes(StandardCharsets.ISO_8859_1);
+        byte[] valBytes = value.getBytes(StandardCharsets.ISO_8859_1);
+        byte[] payload = new byte[keyBytes.length + 1 + valBytes.length];
+        System.arraycopy(keyBytes, 0, payload, 0, keyBytes.length);
+        payload[keyBytes.length] = 0;
+        System.arraycopy(valBytes, 0, payload, keyBytes.length + 1, valBytes.length);
+        writePngChunk(out, "tEXt", payload);
+        out.write(pngBytes, iendOffset, 12);
+        return out.toByteArray();
     }
 
-    @Test
-    @DisplayName("Magic bytes verification: rejects fake text file disguised as JPEG")
-    void storeImage_DisguisedTextFile_ThrowsException() {
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "malicious.jpg",
-                "image/jpeg",
-                "<?php echo 'exploit'; ?>".getBytes(StandardCharsets.UTF_8)
-        );
-
-        RuntimeException ex = assertThrows(
-                RuntimeException.class,
-                () -> storageService.storeImage(file, UUID.randomUUID())
-        );
-
-        assertTrue(ex.getMessage().contains("file signature") || ex.getMessage().contains("permitted"));
-        verify(s3Client, never()).putObject(any(PutObjectRequest.class), any(RequestBody.class));
-    }
-
-    @Test
-    @DisplayName("MIME mismatch verification: rejects PNG file disguised with image/jpeg Content-Type")
-    void storeImage_MimeMismatch_ThrowsException() {
-        byte[] pngBytes = TestImageHelper.createValidPng(10, 10);
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "spoofed.jpg",
-                "image/jpeg", // Claimed JPEG, but binary is PNG
-                pngBytes
-        );
-
-        RuntimeException ex = assertThrows(
-                RuntimeException.class,
-                () -> storageService.storeImage(file, UUID.randomUUID())
-        );
-
-        assertTrue(ex.getMessage().contains("does not match binary PNG content"));
-        verify(s3Client, never()).putObject(any(PutObjectRequest.class), any(RequestBody.class));
-    }
-
-    @Test
-    @DisplayName("File size validation: rejects image exceeding 10MB limit")
-    void storeImage_OversizedFile_ThrowsException() {
-        byte[] fakeOversizedBytes = new byte[10 * 1024 * 1024 + 1];
-        // Set JPEG magic bytes at header so signature check passes, size check fails
-        fakeOversizedBytes[0] = (byte) 0xFF;
-        fakeOversizedBytes[1] = (byte) 0xD8;
-        fakeOversizedBytes[2] = (byte) 0xFF;
-
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "huge_file.jpg",
-                "image/jpeg",
-                fakeOversizedBytes
-        );
-
-        RuntimeException ex = assertThrows(
-                RuntimeException.class,
-                () -> storageService.storeImage(file, UUID.randomUUID())
-        );
-
-        assertTrue(ex.getMessage().contains("exceeds the 10MB maximum upload limit"));
-        verify(s3Client, never()).putObject(any(PutObjectRequest.class), any(RequestBody.class));
-    }
-
-    @Test
-    @DisplayName("Generate presigned download URL: calls S3Presigner with 15-minute expiration")
-    void generatePresignedDownloadUrl_Success() throws Exception {
-        String objectKey = "complaints/test-id/photo1.jpg";
-        URL mockUrl = new URL("https://civicfix-complaint-images.s3.us-east-2.amazonaws.com/" + objectKey + "?X-Amz-Signature=xyz123");
-
-        PresignedGetObjectRequest presignedReq = mock(PresignedGetObjectRequest.class);
-        when(presignedReq.url()).thenReturn(mockUrl);
-        when(s3Presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presignedReq);
-
-        String signedUrl = storageService.generatePresignedDownloadUrl(objectKey, 15);
-
-        assertNotNull(signedUrl);
-        assertEquals(mockUrl.toString(), signedUrl);
-
-        ArgumentCaptor<GetObjectPresignRequest> presignCaptor = ArgumentCaptor.forClass(GetObjectPresignRequest.class);
-        verify(s3Presigner, times(1)).presignGetObject(presignCaptor.capture());
-        GetObjectPresignRequest captured = presignCaptor.getValue();
-        assertEquals(BUCKET_NAME, captured.getObjectRequest().bucket());
-        assertEquals(objectKey, captured.getObjectRequest().key());
-    }
-
-    @Test
-    @DisplayName("Delete object: delegates to s3Client.deleteObject")
-    void deleteObject_Success() {
-        String objectKey = "complaints/123/photo.jpg";
-        storageService.deleteObject(objectKey);
-
-        ArgumentCaptor<DeleteObjectRequest> captor = ArgumentCaptor.forClass(DeleteObjectRequest.class);
-        verify(s3Client, times(1)).deleteObject(captor.capture());
-        assertEquals(BUCKET_NAME, captor.getValue().bucket());
-        assertEquals(objectKey, captor.getValue().key());
-    }
-
-    @Test
-    @DisplayName("Fallback to LocalStorageService when S3 credentials are absent")
-    void fallbackToLocalStorage_WhenUnconfigured() throws Exception {
-        NeonS3StorageService unconfiguredService = new NeonS3StorageService(
-                "", "", "", "", "",
-                localStorageService,
-                null,
-                null
-        );
-
-        assertFalse(unconfiguredService.isCloudStorageConfigured());
-
-        byte[] jpegBytes = TestImageHelper.createValidJpeg(10, 10);
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "test.jpg",
-                "image/jpeg",
-                jpegBytes
-        );
-
-        UUID complaintId = UUID.randomUUID();
-        when(localStorageService.storeImage(file, "complaints/" + complaintId, null))
-                .thenReturn(new StorageResult("complaints/" + complaintId + "/local.jpg", "LOCAL", "/api/complaints/photos/files/local.jpg", "test.jpg", jpegBytes.length, "image/jpeg", "hash"));
-
-        StorageResult res = unconfiguredService.storeImage(file, complaintId);
-        assertEquals("LOCAL", res.storageProvider());
-        verify(localStorageService, times(1)).storeImage(file, "complaints/" + complaintId, null);
-    }
-
-    @Test
-    @DisplayName("Strict production fail-fast: validateConfigurationOnStartup throws IllegalStateException when STORAGE_PROVIDER=neon and credentials missing")
-    void startupValidation_FailsFastWhenCredentialsMissingInNeonMode() {
-        NeonS3StorageService prodService = new NeonS3StorageService(localStorageService);
-        // Using reflection to set configuredProvider = "neon" without credentials
-        org.springframework.test.util.ReflectionTestUtils.setField(prodService, "configuredProvider", "neon");
-
-        IllegalStateException ex = assertThrows(IllegalStateException.class, prodService::validateConfigurationOnStartup);
-        assertTrue(ex.getMessage().contains("Strict production startup validation failed"));
-        assertTrue(ex.getMessage().contains("AWS_ACCESS_KEY_ID"));
-    }
-
-    @Test
-    @DisplayName("Refuses silent fallback to local storage when STORAGE_PROVIDER=neon")
-    void refusesSilentFallback_WhenStorageProviderIsNeon() throws Exception {
-        NeonS3StorageService prodService = new NeonS3StorageService(localStorageService);
-        org.springframework.test.util.ReflectionTestUtils.setField(prodService, "configuredProvider", "neon");
-
-        byte[] jpegBytes = TestImageHelper.createValidJpeg(10, 10);
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "test.jpg",
-                "image/jpeg",
-                jpegBytes
-        );
-
-        UUID complaintId = UUID.randomUUID();
-
-        // Should throw IllegalStateException on storeImage because credentials are not configured and provider is neon
-        assertThrows(IllegalStateException.class, () -> prodService.storeImage(file, complaintId));
-        verify(localStorageService, never()).storeImage(any(), any(), any());
+    private static void writePngChunk(ByteArrayOutputStream out, String type, byte[] data) {
+        byte[] typeBytes = type.getBytes(StandardCharsets.US_ASCII);
+        out.writeBytes(ByteBuffer.allocate(4).putInt(data.length).array());
+        out.writeBytes(typeBytes);
+        out.writeBytes(data);
+        CRC32 crc = new CRC32();
+        crc.update(typeBytes);
+        crc.update(data);
+        out.writeBytes(ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
     }
 }

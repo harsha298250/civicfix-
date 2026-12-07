@@ -25,17 +25,27 @@ export function clusterComplaints(complaints, zoom, pixelDistance = 50) {
     return [];
   }
 
-  // At high zoom (15+), show individual markers with their full precision
+  // At high zoom (15+), show individual markers with deterministic spiderfy offset for identical coordinates
   if (zoom >= 15) {
-    return complaints.map((c) => ({
-      isCluster: false,
-      count: 1,
-      lat: Number(c.location?.coordinates?.lat),
-      lng: Number(c.location?.coordinates?.lng),
-      priority: c.priority || 'MEDIUM',
-      complaint: c,
-      items: [c]
-    }));
+    const seenCoords = new Map();
+    return complaints.map((c) => {
+      const baseLat = Number(c.location?.coordinates?.lat);
+      const baseLng = Number(c.location?.coordinates?.lng);
+      const coordKey = `${baseLat.toFixed(5)},${baseLng.toFixed(5)}`;
+      const dupIndex = seenCoords.get(coordKey) || 0;
+      seenCoords.set(coordKey, dupIndex + 1);
+      const angle = dupIndex * ((2 * Math.PI) / 6);
+      const offset = dupIndex > 0 ? 0.00009 * Math.ceil(dupIndex / 6) : 0;
+      return {
+        isCluster: false,
+        count: Math.max(1, Number(c.count) || 1),
+        lat: baseLat + offset * Math.sin(angle),
+        lng: baseLng + offset * Math.cos(angle),
+        priority: c.priority || 'MEDIUM',
+        complaint: c,
+        items: [c]
+      };
+    });
   }
 
   const clusters = [];
@@ -43,6 +53,7 @@ export function clusterComplaints(complaints, zoom, pixelDistance = 50) {
   for (const c of complaints) {
     const lat = Number(c.location?.coordinates?.lat);
     const lng = Number(c.location?.coordinates?.lng);
+    const itemCount = Math.max(1, Number(c.count) || 1);
 
     if (isNaN(lat) || isNaN(lng)) continue;
 
@@ -62,7 +73,7 @@ export function clusterComplaints(complaints, zoom, pixelDistance = 50) {
 
     if (matchedCluster) {
       matchedCluster.items.push(c);
-      matchedCluster.count++;
+      matchedCluster.count += itemCount;
 
       // Recompute centroid
       const total = matchedCluster.items.length;
@@ -84,8 +95,8 @@ export function clusterComplaints(complaints, zoom, pixelDistance = 50) {
       matchedCluster.pixel = latLngToPixel(matchedCluster.lat, matchedCluster.lng, zoom);
     } else {
       clusters.push({
-        isCluster: false,
-        count: 1,
+        isCluster: itemCount > 1,
+        count: itemCount,
         lat,
         lng,
         pixel,

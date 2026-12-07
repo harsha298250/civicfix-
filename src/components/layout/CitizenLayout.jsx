@@ -95,8 +95,10 @@ export const CitizenLayout = () => {
           </nav>
 
           {/* Action CTAs & Profile */}
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <InstallPwaButton />
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <div className="hidden sm:inline-flex">
+              <InstallPwaButton />
+            </div>
             <ThemeToggle />
             <LanguageToggle />
 
@@ -219,7 +221,7 @@ export const CitizenLayout = () => {
       </header>
 
       {/* Main Outlet */}
-      <main id="main-content" tabIndex="-1" className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 focus:outline-none">
+      <main id="main-content" tabIndex="-1" className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-5 sm:py-6 overflow-x-hidden focus:outline-none">
         <Outlet />
       </main>
 

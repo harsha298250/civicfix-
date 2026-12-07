@@ -620,7 +620,7 @@ export const RegisterPage = () => {
                   <label htmlFor="reg-phone" className="block text-xs font-semibold text-[#18232F] uppercase tracking-wider">
                     {t('auth.phoneLabel')} *
                   </label>
-                  <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-mono font-semibold flex items-center gap-1 border border-emerald-200">
+                  <span className="text-[10px] text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full font-mono font-semibold flex items-center gap-1 border border-emerald-200 dark:border-emerald-700 whitespace-nowrap shrink-0">
                     <span>🇮🇳</span> +91 Only
                   </span>
                 </div>
@@ -723,16 +723,17 @@ export const RegisterPage = () => {
                   id="reg-password"
                   type={showPass ? 'text' : 'password'}
                   name="password"
+                  autoComplete="new-password"
                   required
                   placeholder={t('auth.passwordPlaceholder')}
                   value={formData.password}
                   onChange={handleChange}
-                  className="w-full pl-9 pr-10 py-2.5 text-sm bg-slate-50 border border-[#E2E7ED] rounded-xl text-[#18232F] focus:outline-none focus:ring-2 focus:ring-[#137A70] focus:bg-white transition-all"
+                  className="w-full pl-9 pr-12 py-2.5 text-sm bg-slate-50 border border-[#E2E7ED] rounded-xl text-[#18232F] focus:outline-none focus:ring-2 focus:ring-[#137A70] focus:bg-white transition-all"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass(!showPass)}
-                  className="absolute right-3 top-2.5 text-[#667384] hover:text-[#18232F] p-0.5"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[#667384] hover:text-[#18232F] rounded-lg"
                   aria-label={showPass ? 'Hide password' : 'Show password'}
                 >
                   <span className="material-symbols-outlined text-[18px]">
@@ -768,16 +769,17 @@ export const RegisterPage = () => {
                   id="reg-confirm-password"
                   type={showConfirmPass ? 'text' : 'password'}
                   name="confirmPassword"
+                  autoComplete="new-password"
                   required
                   placeholder={t('auth.confirmPasswordPlaceholder')}
                   value={formData.confirmPassword}
                   onChange={handleChange}
-                  className="w-full pl-9 pr-10 py-2.5 text-sm bg-slate-50 border border-[#E2E7ED] rounded-xl text-[#18232F] focus:outline-none focus:ring-2 focus:ring-[#137A70] focus:bg-white transition-all"
+                  className="w-full pl-9 pr-12 py-2.5 text-sm bg-slate-50 border border-[#E2E7ED] rounded-xl text-[#18232F] focus:outline-none focus:ring-2 focus:ring-[#137A70] focus:bg-white transition-all"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPass(!showConfirmPass)}
-                  className="absolute right-3 top-2.5 text-[#667384] hover:text-[#18232F] p-0.5"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[#667384] hover:text-[#18232F] rounded-lg"
                   aria-label={showConfirmPass ? 'Hide password' : 'Show password'}
                 >
                   <span className="material-symbols-outlined text-[18px]">

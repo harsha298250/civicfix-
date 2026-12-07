@@ -116,15 +116,13 @@ public class SecurityConfig {
             })
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             // Cookie-based CSRF protection with readable XSRF-TOKEN for cookie-session SPA;
-            // requests carrying a stateless Authorization: Bearer <token> header are exempt per OWASP JWT guidance
+            // requests carrying a verified stateless Authorization: Bearer <token> header are exempt per OWASP JWT guidance
             .csrf(csrf -> csrf
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                 .csrfTokenRequestHandler(requestHandler)
                 .ignoringRequestMatchers("/api/auth/login", "/api/auth/google", "/api/auth/register", "/api/auth/verify-email", "/api/auth/resend-verification", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/staff-activation/**", "/api/auth/firebase/session", "/api/webhooks/**", "/api/health", "/actuator/**")
-                .ignoringRequestMatchers(request -> {
-                    String authHeader = request.getHeader("Authorization");
-                    return authHeader != null && authHeader.startsWith("Bearer ");
-                })
+                .ignoringRequestMatchers(request ->
+                        Boolean.TRUE.equals(request.getAttribute(FirebaseAuthenticationFilter.BEARER_AUTH_SUCCESS_ATTR)))
             )
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint(authenticationEntryPoint)
@@ -153,7 +151,7 @@ public class SecurityConfig {
 
                 // Role-Specific Workspaces
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                .requestMatchers("/api/officer/analytics/trust").hasAnyRole("OFFICER", "SUPERVISOR", "ADMIN")
+                .requestMatchers("/api/officer/workers", "/api/officer/analytics/**").hasAnyRole("OFFICER", "SUPERVISOR", "ADMIN")
                 .requestMatchers("/api/officer/**").hasAnyRole("OFFICER", "ADMIN")
                 .requestMatchers("/api/supervisor/**").hasAnyRole("SUPERVISOR", "ADMIN")
                 // Public Sanitized Complaint GIS Map Feed & GIS Services & Public Transparency Trust Scores & Features
@@ -174,7 +172,7 @@ public class SecurityConfig {
             );
 
         http.authenticationProvider(authenticationProvider());
-        http.addFilterBefore(firebaseAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(firebaseAuthenticationFilter, org.springframework.security.web.csrf.CsrfFilter.class);
         return http.build();
     }
 

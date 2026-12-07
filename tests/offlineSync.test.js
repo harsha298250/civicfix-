@@ -180,3 +180,52 @@ test('Phase 2.3.3: English and Tamil localization keys for worker offline outbox
     assert.match(ta.worker[k], /[\u0B80-\u0BFF]/, `ta.json worker.${k} contains authentic Tamil Unicode`);
   }
 });
+
+test('Stage 2.3: Concurrent syncOfflineEvidence calls submit evidence once and failed sync retains item in outbox', async () => {
+  offlineStorage.resetMemoryStore();
+
+  await offlineStorage.enqueueEvidence({
+    taskId: 'cf-concurrent-1',
+    notes: 'Concurrent test repair',
+    files: ['data:image/jpeg;base64,photo1']
+  });
+
+  let submitCalls = 0;
+  const originalSubmitEvidence = apiClient.complaints.submitEvidence;
+  apiClient.complaints.submitEvidence = async (taskId) => {
+    submitCalls++;
+    await new Promise((r) => setTimeout(r, 25));
+    return { data: { id: taskId, status: 'RESOLUTION_SUBMITTED' } };
+  };
+
+  try {
+    const [r1, r2] = await Promise.all([
+      workerService.syncOfflineEvidence(),
+      workerService.syncOfflineEvidence()
+    ]);
+    assert.equal(submitCalls, 1, 'activeSyncPromise must prevent duplicate submission on concurrent triggers');
+    assert.equal(r1.syncedCount, 1);
+    assert.equal(r2.syncedCount, 1);
+    assert.equal(await workerService.getOfflineOutboxCount(), 0);
+
+    // Enqueue another item and simulate 401/500 failure
+    await offlineStorage.enqueueEvidence({
+      taskId: 'cf-fail-retain-1',
+      notes: 'Auth expired repair',
+      files: ['data:image/jpeg;base64,photo2']
+    });
+    apiClient.complaints.submitEvidence = async () => {
+      const err = new Error('HTTP 401: Session expired');
+      err.status = 401;
+      throw err;
+    };
+
+    const failRes = await workerService.syncOfflineEvidence();
+    assert.equal(failRes.syncedCount, 0);
+    assert.equal(failRes.failedCount, 1);
+    assert.equal(await workerService.getOfflineOutboxCount(), 1, 'Failed evidence must not be deleted');
+  } finally {
+    apiClient.complaints.submitEvidence = originalSubmitEvidence;
+    offlineStorage.resetMemoryStore();
+  }
+});

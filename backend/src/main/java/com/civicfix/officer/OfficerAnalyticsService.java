@@ -144,7 +144,7 @@ public class OfficerAnalyticsService {
             throw new BadRequestException("Parameter 'from' must be before or equal to 'to'");
         }
 
-        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        StringBuilder where = new StringBuilder(" WHERE c.deleted_at IS NULL ");
         List<Object> paramsList = new ArrayList<>();
 
         if (from != null) {

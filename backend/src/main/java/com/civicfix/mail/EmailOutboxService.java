@@ -492,8 +492,17 @@ public class EmailOutboxService {
                 String ward = (String) data.getOrDefault("ward", "");
                 yield resendEmailService.buildNewComplaintAlertHtml(officerName, refId, title, priority, ward);
             }
-            default -> (String) data.getOrDefault("htmlContent", "<p>" + job.getSubject() + "</p>");
+            default -> (String) data.getOrDefault("htmlContent", "<p>" + escapeHtml(job.getSubject()) + "</p>");
         };
+    }
+
+    private String escapeHtml(String input) {
+        if (input == null) return "";
+        return input.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#x27;");
     }
 
     private String resolveDecryptedField(Map<String, Object> data, String encryptedKey, String plainKey) {

@@ -68,8 +68,8 @@ class LocalStorageServiceTest {
     }
 
     @Test
-    @DisplayName("Valid WebP image is accepted and stored based on verified RIFF....WEBP magic bytes")
-    void storeFile_validWebp_returnsRelativeUrl() throws IOException {
+    @DisplayName("Raw WebP image is explicitly rejected server-side because no WebP ImageIO decoder is available")
+    void storeFile_unsanitizedRawWebp_throwsBadRequest() {
         MockMultipartFile file = new MockMultipartFile(
                 "file",
                 "camera_snapshot.webp",
@@ -77,9 +77,10 @@ class LocalStorageServiceTest {
                 TestImageHelper.TINY_WEBP
         );
 
-        String url = storageService.storeFile(file, "test-complaints");
-        assertNotNull(url);
-        assertTrue(url.endsWith(".webp"));
+        BadRequestException ex = assertThrows(BadRequestException.class, () ->
+                storageService.storeFile(file, "test-complaints")
+        );
+        assertTrue(ex.getMessage().contains("WebP"));
     }
 
     @Test

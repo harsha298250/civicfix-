@@ -5,6 +5,7 @@ import com.civicfix.audit.AuditLog;
 import com.civicfix.audit.AuditLogRepository;
 import com.civicfix.audit.AuditService;
 import com.civicfix.auth.StaffActivationService;
+import com.civicfix.auth.firebase.FirebaseStaffIdentityService;
 import com.civicfix.common.exception.BadRequestException;
 import com.civicfix.common.exception.ResourceNotFoundException;
 import com.civicfix.complaint.ComplaintRepository;
@@ -44,6 +45,12 @@ public class AdminService {
     private final SlaPolicyRepository slaPolicyRepository;
     private final StaffActivationService staffActivationService;
     private final Environment environment;
+    private FirebaseStaffIdentityService firebaseStaffIdentityService;
+
+    @Autowired(required = false)
+    public void setFirebaseStaffIdentityService(FirebaseStaffIdentityService firebaseStaffIdentityService) {
+        this.firebaseStaffIdentityService = firebaseStaffIdentityService;
+    }
 
     public AdminService(
             UserRepository userRepository,
@@ -78,6 +85,48 @@ public class AdminService {
         this.slaPolicyRepository = slaPolicyRepository;
         this.staffActivationService = staffActivationService;
         this.environment = environment;
+    }
+
+    private static final List<ComplaintStatus> WORKER_ACTIVE_STATUSES =
+            List.of(ComplaintStatus.ASSIGNED, ComplaintStatus.IN_PROGRESS, ComplaintStatus.REWORK_REQUESTED);
+    private static final List<ComplaintStatus> WORKER_COMPLETED_STATUSES =
+            List.of(ComplaintStatus.RESOLUTION_SUBMITTED, ComplaintStatus.PENDING_CITIZEN_CONFIRMATION, ComplaintStatus.RESOLVED);
+    private static final List<ComplaintStatus> WORKER_TERMINAL_STATUSES =
+            List.of(ComplaintStatus.RESOLVED, ComplaintStatus.REJECTED);
+
+    private Map<UUID, StaffWorkloadSummary> getWorkerWorkloadsBatch(List<UUID> workerIds) {
+        Map<UUID, StaffWorkloadSummary> result = new HashMap<>();
+        if (complaintRepository == null || workerIds == null || workerIds.isEmpty()) {
+            return result;
+        }
+        List<Object[]> rows = complaintRepository.summarizeWorkerWorkloads(
+                workerIds,
+                WORKER_ACTIVE_STATUSES,
+                ComplaintStatus.ASSIGNED,
+                ComplaintStatus.IN_PROGRESS,
+                WORKER_COMPLETED_STATUSES,
+                WORKER_TERMINAL_STATUSES,
+                OffsetDateTime.now()
+        );
+        if (rows != null && !rows.isEmpty()) {
+            for (Object[] row : rows) {
+                if (row == null || row.length < 6 || row[0] == null) continue;
+                UUID workerId = (UUID) row[0];
+                result.put(workerId, new StaffWorkloadSummary(
+                        row[1] instanceof Number n ? n.longValue() : 0L,
+                        row[2] instanceof Number n ? n.longValue() : 0L,
+                        row[3] instanceof Number n ? n.longValue() : 0L,
+                        row[4] instanceof Number n ? n.longValue() : 0L,
+                        row[5] instanceof Number n ? n.longValue() : 0L
+                ));
+            }
+            return result;
+        }
+        // Fallback for unit-test mocks that do not stub summarizeWorkerWorkloads
+        for (UUID workerId : workerIds) {
+            result.put(workerId, getWorkerWorkload(workerId));
+        }
+        return result;
     }
 
     private StaffWorkloadSummary getWorkerWorkload(UUID workerId) {
@@ -142,10 +191,16 @@ public class AdminService {
         };
 
         Page<User> users = userRepository.findAll(spec, pageable);
+        List<UUID> workerIds = users.getContent().stream()
+                .filter(u -> u.getRoles() != null && u.getRoles().stream().anyMatch(r -> r.getName() == RoleName.WORKER))
+                .map(User::getId)
+                .toList();
+        Map<UUID, StaffWorkloadSummary> workloadsByWorker = getWorkerWorkloadsBatch(workerIds);
+
         return users.map(u -> {
             AdminUserResponse resp = AdminUserResponse.fromEntity(u);
             if (u.getRoles() != null && u.getRoles().stream().anyMatch(r -> r.getName() == RoleName.WORKER)) {
-                resp.setWorkload(getWorkerWorkload(u.getId()));
+                resp.setWorkload(workloadsByWorker.getOrDefault(u.getId(), new StaffWorkloadSummary(0, 0, 0, 0, 0)));
             }
             return resp;
         });
@@ -198,50 +253,71 @@ public class AdminService {
         Role role = roleRepository.findByName(roleName)
                 .orElseThrow(() -> new BadRequestException("System role definition missing: " + roleName));
 
-        User user = new User();
-        user.setFullName(req.getFullName().trim());
-        user.setEmail(req.getEmail().trim().toLowerCase());
-        user.setPhone(req.getPhone() != null && !req.getPhone().isBlank() ? req.getPhone().trim() : null);
-
+        String normalizedEmail = req.getEmail().trim().toLowerCase();
         String initialPassword = (req.getPassword() != null && !req.getPassword().isBlank())
                 ? req.getPassword()
                 : UUID.randomUUID().toString();
-        user.setPasswordHash(passwordEncoder.encode(initialPassword));
 
-        user.setDepartment(req.getDepartment() != null ? req.getDepartment().trim() : "Municipal Operations");
-        user.setWard(req.getWard() != null ? req.getWard().trim() : "Headquarters");
-        user.setAccountStatus(staffActivationService != null ? "PENDING_ACTIVATION" : "ACTIVE");
-        user.setTrustScore(100);
-        user.setRoles(Set.of(role));
-
-        User saved = userRepository.save(user);
-
-        // Write immutable audit log
-        auditService.logAction(
-                adminId,
-                adminName,
-                "ADMIN",
-                "STAFF_CREATED",
-                "USER",
-                saved.getId().toString(),
-                String.format("Provisioned new %s account for %s (%s).", targetRole, saved.getFullName(), saved.getEmail()),
-                ipAddress,
-                "SUCCESS"
-        );
-
-        log.info("Administrator {} successfully provisioned new {} staff account ID: {}", adminName, targetRole, saved.getId());
-        AdminUserResponse response = AdminUserResponse.fromEntity(saved);
-
-        if (staffActivationService != null) {
-            User adminUser = adminId != null ? userRepository.findById(adminId).orElse(null) : null;
-            String rawToken = staffActivationService.createActivationToken(saved, adminUser);
-            if (environment != null && Arrays.stream(environment.getActiveProfiles())
-                    .anyMatch(p -> p.equalsIgnoreCase("dev") || p.equalsIgnoreCase("test"))) {
-                response.setActivationToken(rawToken);
-            }
+        FirebaseStaffIdentityService.ProvisionResult provisionedIdentity = null;
+        if (firebaseStaffIdentityService != null) {
+            provisionedIdentity = firebaseStaffIdentityService.provisionStaffIdentity(
+                    normalizedEmail,
+                    req.getFullName().trim(),
+                    initialPassword
+            );
         }
 
-        return response;
+        try {
+            User user = new User();
+            user.setFullName(req.getFullName().trim());
+            user.setEmail(normalizedEmail);
+            user.setPhone(req.getPhone() != null && !req.getPhone().isBlank() ? req.getPhone().trim() : null);
+            if (provisionedIdentity != null && provisionedIdentity.uid() != null) {
+                user.setFirebaseUid(provisionedIdentity.uid());
+            }
+
+            user.setPasswordHash(passwordEncoder.encode(initialPassword));
+
+            user.setDepartment(req.getDepartment() != null ? req.getDepartment().trim() : "Municipal Operations");
+            user.setWard(req.getWard() != null ? req.getWard().trim() : "Headquarters");
+            user.setAccountStatus(staffActivationService != null ? "PENDING_ACTIVATION" : "ACTIVE");
+            user.setTrustScore(100);
+            user.setRoles(Set.of(role));
+
+            User saved = userRepository.save(user);
+
+            // Append-only audit log
+            auditService.logAction(
+                    adminId,
+                    adminName,
+                    "ADMIN",
+                    "STAFF_CREATED",
+                    "USER",
+                    saved.getId().toString(),
+                    String.format("Provisioned new %s account for %s (%s).", targetRole, saved.getFullName(), saved.getEmail()),
+                    ipAddress,
+                    "SUCCESS"
+            );
+
+            log.info("Administrator {} successfully provisioned new {} staff account ID: {}", adminName, targetRole, saved.getId());
+            AdminUserResponse response = AdminUserResponse.fromEntity(saved);
+
+            if (staffActivationService != null) {
+                User adminUser = adminId != null ? userRepository.findById(adminId).orElse(null) : null;
+                String rawToken = staffActivationService.createActivationToken(saved, adminUser);
+                if (environment != null && Arrays.stream(environment.getActiveProfiles())
+                        .anyMatch(p -> p.equalsIgnoreCase("dev") || p.equalsIgnoreCase("test"))) {
+                    response.setActivationToken(rawToken);
+                }
+            }
+
+            return response;
+        } catch (RuntimeException ex) {
+            if (provisionedIdentity != null && provisionedIdentity.newlyCreated() && firebaseStaffIdentityService != null) {
+                firebaseStaffIdentityService.deleteIdentityQuietly(provisionedIdentity.uid());
+            }
+            throw ex;
+        }
     }
 
     /**
@@ -316,8 +392,8 @@ public class AdminService {
             if (actorTrimmed != null) {
                 String pattern = "%" + actorTrimmed + "%";
                 predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("actorName")), pattern),
-                        cb.like(cb.lower(root.get("actorRole")), pattern)
+                        cb.like(cb.lower(cb.coalesce(root.get("actorName"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("actorRole"), "")), pattern)
                 ));
             }
             if (startDate != null) {
@@ -329,9 +405,11 @@ public class AdminService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
+        int safePage = Math.max(0, pageable.getPageNumber());
+        int safeSize = Math.min(Math.max(1, pageable.getPageSize()), 50);
         Pageable sortedPageable = pageable.getSort().isSorted()
-                ? pageable
-                : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.DESC, "createdAt"));
+                ? PageRequest.of(safePage, safeSize, pageable.getSort())
+                : PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
 
         Page<AuditLog> logs = auditLogRepository.findAll(spec, sortedPageable);
         return logs.map(AdminAuditLogResponse::fromEntity);

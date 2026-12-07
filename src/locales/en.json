@@ -842,6 +842,12 @@
     "ward": "Ward",
     "trustScore": "Trust Score",
     "retry": "Retry",
+    "routePlannerTitle": "Civic Route Planner (OSRM)",
+    "clearRoute": "Clear Route",
+    "startLocation": "Start Location",
+    "destination": "Destination",
+    "routing": "Routing...",
+    "findRoute": "Find Route",
     "privacyNotice": "Public privacy safeguard: Citizen personal identifying data and private evidence are strictly excluded from this public feed."
   },
   "accessibility": {

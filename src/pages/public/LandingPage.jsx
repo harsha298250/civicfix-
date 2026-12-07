@@ -20,20 +20,20 @@ export const LandingPage = () => {
     }
   }, [location]);
   return (
-    <div className="w-full flex flex-col items-center">
+    <div className="w-full flex flex-col items-center overflow-x-hidden">
       {/* Hero Section */}
       <section className="relative w-full overflow-hidden pt-8 pb-16 md:py-20 bg-surface">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Left Content Column */}
-          <div className="lg:col-span-7 flex flex-col gap-6 z-10">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-container-high w-fit shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-primary-container animate-pulse" />
-              <span className="font-label-sm text-label-sm text-on-surface-variant font-medium">
+          <div className="lg:col-span-7 min-w-0 flex flex-col gap-6 z-10">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container-high w-fit max-w-full shadow-sm">
+              <span className="w-2 h-2 shrink-0 rounded-full bg-primary-container animate-pulse" />
+              <span className="font-label-sm text-label-sm text-on-surface-variant font-medium break-words">
                 {t('landing.badge')}
               </span>
             </div>
 
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl text-on-surface tracking-tight leading-tight font-extrabold">
+            <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl text-on-surface tracking-tight leading-tight font-extrabold">
               {t('landing.heroTitle')}
             </h1>
 
@@ -84,7 +84,7 @@ export const LandingPage = () => {
           </div>
 
           {/* Right Visual Column with Contextual Streetscape & Floating Card */}
-          <div className="lg:col-span-5 relative">
+          <div className="lg:col-span-5 min-w-0 relative">
             <div className="relative w-full rounded-2xl overflow-hidden shadow-2xl aspect-[4/3] bg-surface-container border border-outline-variant/40">
               <img
                 src="https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&fm=webp&w=800&q=75"
@@ -111,7 +111,7 @@ export const LandingPage = () => {
                   <span className="material-symbols-outlined text-[14px]">check_circle</span>
                   {t('landing.resolvedIn48h')}
                 </span>
-                <span className="font-code text-xs text-on-surface-variant font-semibold">#CF-2026-00124</span>
+                <span className="font-code text-xs text-on-surface-variant font-semibold whitespace-nowrap">#CF-2026-00124</span>
               </div>
               <h2 className="font-title text-sm text-on-surface font-bold">{t('landing.sampleTitle')}</h2>
               <p className="font-body-sm text-xs text-on-surface-variant flex items-center gap-1 mt-1">
@@ -308,23 +308,23 @@ export const LandingPage = () => {
             </p>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
-            <div className="p-6 bg-surface-container-lowest rounded-2xl shadow-sm border border-outline-variant/40">
-              <p className="text-4xl font-extrabold text-primary-container font-display">14,820+</p>
+            <div className="p-4 sm:p-6 bg-surface-container-lowest rounded-2xl shadow-sm border border-outline-variant/40">
+              <p className="text-2xl sm:text-4xl font-extrabold text-primary-container font-display whitespace-nowrap">14,820+</p>
               <p className="text-sm font-semibold text-on-surface mt-1">{t('landing.verifiedFixes')}</p>
               <p className="text-xs text-tertiary mt-0.5">{t('landing.verifiedFixesSub')}</p>
             </div>
-            <div className="p-6 bg-surface-container-lowest rounded-2xl shadow-sm border border-outline-variant/40">
-              <p className="text-4xl font-extrabold text-secondary font-display">&lt; 14m</p>
+            <div className="p-4 sm:p-6 bg-surface-container-lowest rounded-2xl shadow-sm border border-outline-variant/40">
+              <p className="text-2xl sm:text-4xl font-extrabold text-secondary font-display whitespace-nowrap">&lt; 14m</p>
               <p className="text-sm font-semibold text-on-surface mt-1">{t('landing.triageSpeed')}</p>
               <p className="text-xs text-tertiary mt-0.5">{t('landing.triageSpeedSub')}</p>
             </div>
-            <div className="p-6 bg-surface-container-lowest rounded-2xl shadow-sm border border-outline-variant/40">
-              <p className="text-4xl font-extrabold text-primary-container font-display">99.4%</p>
+            <div className="p-4 sm:p-6 bg-surface-container-lowest rounded-2xl shadow-sm border border-outline-variant/40">
+              <p className="text-2xl sm:text-4xl font-extrabold text-primary-container font-display whitespace-nowrap">99.4%</p>
               <p className="text-sm font-semibold text-on-surface mt-1">{t('landing.routingAccuracy')}</p>
               <p className="text-xs text-tertiary mt-0.5">{t('landing.routingAccuracySub')}</p>
             </div>
-            <div className="p-6 bg-surface-container-lowest rounded-2xl shadow-sm border border-outline-variant/40">
-              <p className="text-4xl font-extrabold text-emerald-600 font-display">48h</p>
+            <div className="p-4 sm:p-6 bg-surface-container-lowest rounded-2xl shadow-sm border border-outline-variant/40">
+              <p className="text-2xl sm:text-4xl font-extrabold text-emerald-600 font-display whitespace-nowrap">48h</p>
               <p className="text-sm font-semibold text-on-surface mt-1">{t('landing.p1Sla')}</p>
               <p className="text-xs text-tertiary mt-0.5">{t('landing.p1SlaSub')}</p>
             </div>
@@ -360,7 +360,7 @@ export const LandingPage = () => {
             </Link>
             <Link
               to="/login"
-              className="bg-white text-[#151D26] hover:bg-gray-100 font-semibold px-6 py-3 rounded-xl shadow-md transition-all"
+              className="!bg-white !text-[#151D26] hover:!bg-gray-100 font-semibold px-6 py-3 rounded-xl shadow-md transition-all"
             >
               {t('landing.unifiedSignIn')}
             </Link>

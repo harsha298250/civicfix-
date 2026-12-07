@@ -24,6 +24,12 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.security.MessageDigest;
@@ -261,6 +267,9 @@ public class NeonS3StorageService implements StorageService {
         // 2. Mismatch Rejection
         validateMimeAgreement(declaredType, detectedFormat);
 
+        // 2b. Decode, enforce 40MP limit, and re-encode raster formats (JPG/PNG) to strip EXIF/GPS metadata
+        bytes = sanitizeAndStripMetadata(bytes, detectedFormat);
+
         // 3. Path Traversal & Filename Sanitization
         String originalFilename = StringUtils.cleanPath(file.getOriginalFilename() != null ? file.getOriginalFilename() : "photo." + detectedFormat);
         if (originalFilename.contains("..") || originalFilename.contains("/") || originalFilename.contains("\\")) {
@@ -328,6 +337,62 @@ public class NeonS3StorageService implements StorageService {
         }
     }
 
+    private static final long MAX_PIXEL_COUNT = 40_000_000L;
+
+    byte[] sanitizeAndStripMetadata(byte[] fileBytes, String detectedFormat) {
+        if ("webp".equalsIgnoreCase(detectedFormat)) {
+            throw new BadRequestException("Raw WebP uploads cannot be decoded or sanitized server-side; please upload a JPEG or PNG image.");
+        }
+        try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(fileBytes))) {
+            if (iis == null) {
+                throw new BadRequestException("Unable to inspect image byte stream.");
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
+            if (!readers.hasNext()) {
+                throw new BadRequestException("Corrupted or unsupported " + detectedFormat.toUpperCase(Locale.ROOT) + " image data.");
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(iis, false, true);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                if (width <= 0 || height <= 0) {
+                    throw new BadRequestException("Invalid image dimensions: " + width + "x" + height);
+                }
+                long pixelCount = (long) width * height;
+                if (pixelCount > MAX_PIXEL_COUNT) {
+                    throw new BadRequestException(String.format(
+                            "Image dimensions (%dx%d = %d pixels) exceed the maximum allowed limit of 40 megapixels (decompression bomb protection).",
+                            width, height, pixelCount
+                    ));
+                }
+                BufferedImage decoded = reader.read(0);
+                if (decoded == null) {
+                    throw new BadRequestException("Failed to decode " + detectedFormat.toUpperCase(Locale.ROOT) + " image pixel data.");
+                }
+                String writerFormat = "png".equalsIgnoreCase(detectedFormat) ? "png" : "jpeg";
+                BufferedImage outImage = decoded;
+                if ("jpeg".equals(writerFormat) && decoded.getColorModel().hasAlpha()) {
+                    outImage = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+                    var g = outImage.createGraphics();
+                    g.drawImage(decoded, 0, 0, java.awt.Color.WHITE, null);
+                    g.dispose();
+                }
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                if (!ImageIO.write(outImage, writerFormat, baos)) {
+                    throw new BadRequestException("Failed to re-encode sanitized " + detectedFormat.toUpperCase(Locale.ROOT) + " image.");
+                }
+                return baos.toByteArray();
+            } catch (IndexOutOfBoundsException | IllegalArgumentException e) {
+                throw new BadRequestException("Corrupted " + detectedFormat.toUpperCase(Locale.ROOT) + " image stream: " + e.getMessage());
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException e) {
+            throw new BadRequestException("Error processing " + detectedFormat.toUpperCase(Locale.ROOT) + " image: " + e.getMessage());
+        }
+    }
+
     @Override
     public String generatePresignedDownloadUrl(String objectKey, int durationMinutes) {
         if (!isCloudStorageConfigured() || objectKey == null || objectKey.isBlank()) {
@@ -370,9 +435,10 @@ public class NeonS3StorageService implements StorageService {
                         .key(objectKey)
                         .build();
 
-                ResponseInputStream<GetObjectResponse> s3Stream = getS3Client().getObject(getRequest);
-                byte[] data = s3Stream.readAllBytes();
-                return new ByteArrayResource(data, cleanName);
+                try (ResponseInputStream<GetObjectResponse> s3Stream = getS3Client().getObject(getRequest)) {
+                    byte[] data = s3Stream.readAllBytes();
+                    return new ByteArrayResource(data, cleanName);
+                }
             } catch (NoSuchKeyException e) {
                 throw new ResourceNotFoundException("File not found in storage: " + cleanName);
             } catch (Exception e) {

@@ -72,6 +72,7 @@ export const TamilNaduOverviewMap = ({
   selectedComplaintId = null,
   onSelectComplaint = null,
   searchedLocation = null,
+  routeGeometry = null,
   height = '100%',
   detailRoutePrefix = '/officer/complaints',
   getDetailUrl = null
@@ -84,6 +85,7 @@ export const TamilNaduOverviewMap = ({
   const stateLayerRef = useRef(null);
   const zonesLayerRef = useRef(null);
   const heatmapLayerRef = useRef(null);
+  const routeLayerRef = useRef(null);
   const lastViewportKeyRef = useRef('');
 
   const [tileError, setTileError] = useState(false);
@@ -103,9 +105,10 @@ export const TamilNaduOverviewMap = ({
       const map = L.map(mapContainerRef.current, {
         center: [11.1271, 78.6569], // Tamil Nadu geographic center
         zoom: 7,
-        zoomControl: true,
+        zoomControl: false,
         attributionControl: true
       });
+      L.control.zoom({ position: 'bottomright' }).addTo(map);
 
       // Standard OpenStreetMap Tile Layer
       const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -411,12 +414,40 @@ export const TamilNaduOverviewMap = ({
     }
 
     if (showHeatmap && complaints.length > 0) {
-      const hotspots = computeDensityHotspots(complaints);
-      const layer = createHotspotLayerGroup(hotspots, L);
-      layer.addTo(map);
-      heatmapLayerRef.current = layer;
+      const cellRadius = currentZoom <= 8 ? 8000 : (currentZoom <= 10 ? 2500 : (currentZoom <= 12 ? 900 : 400));
+      const hotspots = computeDensityHotspots(complaints, cellRadius);
+      const layer = createHotspotLayerGroup(hotspots, L, currentZoom);
+      if (layer) {
+        layer.addTo(map);
+        heatmapLayerRef.current = layer;
+      }
     }
-  }, [showHeatmap, complaints]);
+  }, [showHeatmap, complaints, currentZoom]);
+
+  // Render Civic Navigation Route Polyline
+  useEffect(() => {
+    if (!mapInstanceRef.current) return;
+    const map = mapInstanceRef.current;
+
+    if (routeLayerRef.current) {
+      if (map.hasLayer(routeLayerRef.current)) {
+        map.removeLayer(routeLayerRef.current);
+      }
+      routeLayerRef.current = null;
+    }
+
+    if (Array.isArray(routeGeometry) && routeGeometry.length > 1) {
+      const poly = L.polyline(routeGeometry, {
+        color: '#0F766E',
+        weight: 5,
+        opacity: 0.85
+      }).addTo(map);
+      routeLayerRef.current = poly;
+      try {
+        map.fitBounds(poly.getBounds(), { padding: [45, 45] });
+      } catch (_) {}
+    }
+  }, [routeGeometry]);
   useEffect(() => {
     if (!mapInstanceRef.current) return;
     const map = mapInstanceRef.current;
@@ -487,8 +518,8 @@ export const TamilNaduOverviewMap = ({
       />
 
       {/* GIS Controls: Boundaries, Clusters, and District Jump */}
-      <div className="absolute top-3 left-3 bg-white/95 backdrop-blur-xs px-2.5 py-1.5 rounded-xl border border-[#E2E7ED] z-10 shadow-sm flex flex-wrap items-center gap-2 text-xs max-w-[90%]">
-        <span className="font-semibold text-slate-700 flex items-center gap-1">
+      <div className="absolute top-3 left-3 right-3 sm:right-auto bg-white dark:bg-[#111a2b] text-on-surface px-2.5 py-1.5 rounded-xl border border-outline-variant/40 z-10 shadow-md flex items-center gap-2 text-xs overflow-x-auto whitespace-nowrap">
+        <span className="font-semibold text-on-surface flex items-center gap-1">
           <span className="material-symbols-outlined text-[16px] text-teal-600">layers</span>
           <span>Boundaries:</span>
         </span>
@@ -496,7 +527,7 @@ export const TamilNaduOverviewMap = ({
           type="button"
           aria-pressed={showStateBoundary}
           onClick={() => setShowStateBoundary((prev) => !prev)}
-          className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+          className={`min-h-[32px] px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
             showStateBoundary
               ? 'bg-blue-100 text-blue-700 border border-blue-300'
               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -508,7 +539,7 @@ export const TamilNaduOverviewMap = ({
           type="button"
           aria-pressed={showGccZones}
           onClick={() => setShowGccZones((prev) => !prev)}
-          className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+          className={`min-h-[32px] px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
             showGccZones
               ? 'bg-teal-100 text-teal-700 border border-teal-300'
               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -524,7 +555,7 @@ export const TamilNaduOverviewMap = ({
           type="button"
           aria-pressed={enableClustering}
           onClick={() => setEnableClustering((prev) => !prev)}
-          className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors flex items-center gap-1 ${
+          className={`min-h-[32px] px-2.5 py-1 rounded text-[11px] font-medium transition-colors flex items-center gap-1 ${
             enableClustering
               ? 'bg-purple-100 text-purple-700 border border-purple-300'
               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -544,7 +575,7 @@ export const TamilNaduOverviewMap = ({
           type="button"
           aria-pressed={showHeatmap}
           onClick={() => setShowHeatmap((prev) => !prev)}
-          className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors flex items-center gap-1 ${
+          className={`min-h-[32px] px-2.5 py-1 rounded text-[11px] font-medium transition-colors flex items-center gap-1 ${
             showHeatmap
               ? 'bg-rose-100 text-rose-700 border border-rose-300'
               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -565,7 +596,7 @@ export const TamilNaduOverviewMap = ({
             value={selectedDistrict}
             aria-label="Focus map on Tamil Nadu district"
             onChange={(e) => handleSelectDistrict(e.target.value)}
-            className="px-2 py-0.5 rounded text-[11px] bg-slate-100 text-slate-700 font-medium border border-slate-200 focus:outline-none"
+            className="min-h-[32px] px-2 py-1 rounded text-[11px] bg-surface-container-low text-on-surface font-medium border border-outline-variant/40 focus:outline-none"
             title="Focus map on Tamil Nadu district"
           >
             <option value="">Jump to District (38)...</option>
@@ -578,7 +609,7 @@ export const TamilNaduOverviewMap = ({
           <button
             type="button"
             onClick={handleResetToState}
-            className="px-2 py-0.5 rounded text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium transition-colors"
+            className="min-h-[32px] px-2.5 py-1 rounded text-[11px] bg-surface-container-low hover:bg-surface-container text-on-surface font-medium transition-colors"
             title="Reset map view to full Tamil Nadu state"
           >
             Fit TN
@@ -593,10 +624,10 @@ export const TamilNaduOverviewMap = ({
       )}
 
       {/* Tamil Nadu Watermark */}
-      <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs px-3 py-1.5 rounded-xl text-xs text-[#18232F] border border-[#E2E7ED] z-10 shadow-sm flex items-center gap-2">
+      <div className="absolute bottom-3 left-3 bg-white dark:bg-[#111a2b] px-3 py-1.5 rounded-xl text-xs text-on-surface border border-outline-variant/40 z-10 shadow-md flex items-center gap-2">
         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
         <span className="font-semibold">Tamil Nadu Geographic Grid</span>
-        <span className="text-[#667384] text-[11px] font-mono">({complaints.length} pinpoints)</span>
+        <span className="text-on-surface-variant text-[11px] font-mono">({complaints.length} pinpoints)</span>
       </div>
     </div>
   );

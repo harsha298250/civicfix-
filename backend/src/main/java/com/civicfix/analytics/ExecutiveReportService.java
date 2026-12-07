@@ -122,13 +122,20 @@ public class ExecutiveReportService {
             addTableHeader(deptTable, "Median (h)", boldFont);
             addTableHeader(deptTable, "SLA (%)", boldFont);
 
-            for (DepartmentPerformanceItem item : deptItems) {
-                deptTable.addCell(new Phrase(item.department(), bodyFont));
-                deptTable.addCell(new Phrase(String.valueOf(item.totalComplaints()), bodyFont));
-                deptTable.addCell(new Phrase(String.valueOf(item.activeBacklog()), bodyFont));
-                deptTable.addCell(new Phrase(String.valueOf(item.completedCount()), bodyFont));
-                deptTable.addCell(new Phrase(item.medianResolutionHours() != null ? String.valueOf(item.medianResolutionHours()) : "-", bodyFont));
-                deptTable.addCell(new Phrase(String.format("%.1f%%", item.slaCompliancePercent()), bodyFont));
+            if (deptItems.isEmpty()) {
+                PdfPCell emptyDept = new PdfPCell(new Phrase("No active department workload records for selected period.", bodyFont));
+                emptyDept.setColspan(6);
+                emptyDept.setPadding(8);
+                deptTable.addCell(emptyDept);
+            } else {
+                for (DepartmentPerformanceItem item : deptItems) {
+                    deptTable.addCell(new Phrase(safeText(item.department()), bodyFont));
+                    deptTable.addCell(new Phrase(String.valueOf(item.totalComplaints()), bodyFont));
+                    deptTable.addCell(new Phrase(String.valueOf(item.activeBacklog()), bodyFont));
+                    deptTable.addCell(new Phrase(String.valueOf(item.completedCount()), bodyFont));
+                    deptTable.addCell(new Phrase(item.medianResolutionHours() != null ? String.valueOf(item.medianResolutionHours()) : "-", bodyFont));
+                    deptTable.addCell(new Phrase(String.format("%.1f%%", item.slaCompliancePercent()), bodyFont));
+                }
             }
 
             document.add(deptTable);
@@ -155,10 +162,10 @@ public class ExecutiveReportService {
                 alertTable.addCell(emptyCell);
             } else {
                 for (CivicAnomalyItem alert : anomalies) {
-                    alertTable.addCell(new Phrase(alert.alertId(), bodyFont));
-                    alertTable.addCell(new Phrase(alert.ward() + "\n" + alert.complaintCategory(), bodyFont));
-                    alertTable.addCell(new Phrase(alert.severity(), boldFont));
-                    alertTable.addCell(new Phrase(alert.explanation() + "\nAction: " + alert.recommendedFollowUp(), bodyFont));
+                    alertTable.addCell(new Phrase(safeText(alert.alertId()), bodyFont));
+                    alertTable.addCell(new Phrase(safeText(alert.ward()) + "\n" + safeText(alert.complaintCategory()), bodyFont));
+                    alertTable.addCell(new Phrase(safeText(alert.severity()), boldFont));
+                    alertTable.addCell(new Phrase(safeText(alert.explanation()) + "\nAction: " + safeText(alert.recommendedFollowUp()), bodyFont));
                 }
             }
 
@@ -192,5 +199,9 @@ public class ExecutiveReportService {
         header.setBackgroundColor(new Color(225, 235, 245));
         header.setPadding(5);
         table.addCell(header);
+    }
+
+    private String safeText(String val) {
+        return val != null ? val : "-";
     }
 }

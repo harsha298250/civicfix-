@@ -298,14 +298,16 @@ public class PotholeDetectionService {
 
         String model = visionProperties.getGeminiModel() != null && !visionProperties.getGeminiModel().isBlank()
                 ? visionProperties.getGeminiModel().trim()
-                : "gemini-3.8-flash";
+                : "gemini-2.5-flash";
         String baseUrl = visionProperties.getGeminiBaseUrl() != null && !visionProperties.getGeminiBaseUrl().isBlank()
                 ? visionProperties.getGeminiBaseUrl().trim()
                 : "https://generativelanguage.googleapis.com";
 
         String endpoint = String.format("%s/v1beta/models/%s:generateContent", baseUrl, model);
 
-        String base64Image = Base64.getEncoder().encodeToString(imageBytes);
+        byte[] normalizedBytes = normalizeImageForVision(imageBytes);
+        String mimeType = detectImageMimeType(normalizedBytes);
+        String base64Image = Base64.getEncoder().encodeToString(normalizedBytes);
 
         ObjectNode root = MAPPER.createObjectNode();
         ArrayNode contents = root.putArray("contents");
@@ -314,7 +316,7 @@ public class PotholeDetectionService {
 
         parts.addObject().put("text", POTHOLE_DETECTION_PROMPT);
         ObjectNode inlineData = parts.addObject().putObject("inline_data");
-        inlineData.put("mime_type", detectImageMimeType(imageBytes));
+        inlineData.put("mime_type", mimeType);
         inlineData.put("data", base64Image);
 
         ObjectNode genConfig = root.putObject("generationConfig");
@@ -347,9 +349,13 @@ public class PotholeDetectionService {
 
         int statusCode = resp.statusCode();
         if (statusCode != 200) {
-            log.warn("Gemini Vision returned non-200 HTTP status: {}", statusCode);
+            String providerMsg = extractGeminiErrorMessage(resp.body());
+            log.warn("Gemini Vision returned non-200 HTTP status {}: {}", statusCode, providerMsg);
             if (statusCode == 400) {
-                return PotholeInferenceResult.failed("Invalid request payload or image format (HTTP 400).");
+                String detail = providerMsg != null && !providerMsg.isBlank()
+                        ? "Invalid request payload or image format (HTTP 400): " + providerMsg
+                        : "Invalid request payload or image format (HTTP 400).";
+                return PotholeInferenceResult.failed(detail);
             } else if (statusCode == 401) {
                 return PotholeInferenceResult.failed("Vision provider authentication rejected (HTTP 401).");
             } else if (statusCode == 403) {
@@ -459,6 +465,56 @@ public class PotholeDetectionService {
             trimmed = trimmed.trim();
         }
         return trimmed;
+    }
+
+    private byte[] normalizeImageForVision(byte[] imageBytes) {
+        if (imageBytes == null || imageBytes.length == 0) {
+            return imageBytes;
+        }
+        try (InputStream is = new ByteArrayInputStream(imageBytes)) {
+            BufferedImage img = ImageIO.read(is);
+            if (img == null) {
+                return imageBytes;
+            }
+            int w = img.getWidth();
+            int h = img.getHeight();
+            int maxDim = 1600;
+            BufferedImage outImg = img;
+            if (w > maxDim || h > maxDim) {
+                double scale = Math.min((double) maxDim / w, (double) maxDim / h);
+                int nw = Math.max(1, (int) Math.round(w * scale));
+                int nh = Math.max(1, (int) Math.round(h * scale));
+                BufferedImage scaled = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_RGB);
+                var g = scaled.createGraphics();
+                g.drawImage(img, 0, 0, nw, nh, java.awt.Color.WHITE, null);
+                g.dispose();
+                outImg = scaled;
+            } else if (img.getColorModel().hasAlpha() || img.getType() != BufferedImage.TYPE_INT_RGB) {
+                BufferedImage rgb = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+                var g = rgb.createGraphics();
+                g.drawImage(img, 0, 0, java.awt.Color.WHITE, null);
+                g.dispose();
+                outImg = rgb;
+            }
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            if (ImageIO.write(outImg, "jpeg", baos)) {
+                return baos.toByteArray();
+            }
+        } catch (Exception ignored) {
+        }
+        return imageBytes;
+    }
+
+    private String extractGeminiErrorMessage(String body) {
+        if (body == null || body.isBlank()) return null;
+        try {
+            JsonNode err = MAPPER.readTree(body).path("error").path("message");
+            if (!err.isMissingNode() && !err.asText().isBlank()) {
+                return err.asText().replaceAll("[\\r\\n]+", " ").trim();
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 
     private String detectImageMimeType(byte[] bytes) {

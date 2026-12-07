@@ -3,6 +3,7 @@ package com.civicfix.auth;
 import com.civicfix.audit.AuditService;
 import com.civicfix.auth.dto.ActivateStaffRequest;
 import com.civicfix.auth.dto.VerifyActivationTokenResponse;
+import com.civicfix.auth.firebase.FirebaseStaffIdentityService;
 import com.civicfix.auth.firebase.FirebaseTokenClaims;
 import com.civicfix.auth.firebase.FirebaseTokenVerifier;
 import com.civicfix.common.exception.BadRequestException;
@@ -41,6 +42,12 @@ public class StaffActivationService {
     private final EmailService emailService;
     private final FirebaseTokenVerifier firebaseTokenVerifier;
     private final SecureRandom secureRandom = new SecureRandom();
+    private FirebaseStaffIdentityService firebaseStaffIdentityService;
+
+    @Autowired(required = false)
+    public void setFirebaseStaffIdentityService(FirebaseStaffIdentityService firebaseStaffIdentityService) {
+        this.firebaseStaffIdentityService = firebaseStaffIdentityService;
+    }
 
     @Value("${auth.staff-activation.token-validity-hours:72}")
     private int tokenValidityHours = 72;
@@ -207,6 +214,18 @@ public class StaffActivationService {
 
         if (hasPassword) {
             user.setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
+            if (firebaseStaffIdentityService != null) {
+                String syncedUid = firebaseStaffIdentityService.syncActivationPasswordAndVerify(
+                        user.getFirebaseUid(),
+                        user.getEmail(),
+                        user.getFullName(),
+                        req.getNewPassword()
+                );
+                if (syncedUid != null && !syncedUid.isBlank()) {
+                    user.setFirebaseUid(syncedUid);
+                }
+                user.setEmailVerified(true);
+            }
         }
 
         user.setAccountStatus("ACTIVE");

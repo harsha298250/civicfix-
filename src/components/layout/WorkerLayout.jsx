@@ -24,7 +24,9 @@ export const WorkerLayout = () => {
 
   const activeTaskCount = myAssignedTasks.filter(c => c.status === COMPLAINT_STATUS.IN_PROGRESS).length;
 
-  const activeTaskId = myAssignedTasks.find(c => c.status === COMPLAINT_STATUS.IN_PROGRESS)?.id || myAssignedTasks[0]?.id || null;
+  const pathTaskMatch = location.pathname.match(/^\/worker\/tasks\/([^/]+)/);
+  const pathTaskId = pathTaskMatch ? pathTaskMatch[1] : null;
+  const activeTaskId = pathTaskId || myAssignedTasks.find(c => c.status === COMPLAINT_STATUS.IN_PROGRESS)?.id || myAssignedTasks[0]?.id || null;
 
   const navItems = [
     { id: 'workerDashboard', label: t('nav.workerDashboard'), path: '/worker/dashboard', icon: 'dashboard' },
@@ -41,7 +43,7 @@ export const WorkerLayout = () => {
       label: t('nav.taskDetails'),
       path: activeTaskId ? `/worker/tasks/${activeTaskId}` : null,
       disabled: !activeTaskId,
-      disabledHint: 'No active work order selected',
+      disabledHint: 'Select or accept an assigned work order first',
       icon: 'manage_search',
       match: (pathname) => /^\/worker\/tasks\/[^/]+$/.test(pathname)
     },
@@ -50,9 +52,9 @@ export const WorkerLayout = () => {
       label: t('nav.updateProgress'),
       path: activeTaskId ? `/worker/tasks/${activeTaskId}/progress` : null,
       disabled: !activeTaskId,
-      disabledHint: 'No active work order selected',
+      disabledHint: 'Select or accept an assigned work order first',
       icon: 'pending_actions',
-      badge: activeTaskCount > 0 ? `${activeTaskCount} Active` : null,
+      badge: activeTaskCount > 0 ? `${activeTaskCount} ${t('status.IN_PROGRESS')}` : null,
       badgeColor: 'bg-primary-container text-white',
       match: (pathname) => /^\/worker\/tasks\/[^/]+\/progress$/.test(pathname)
     },
@@ -61,7 +63,7 @@ export const WorkerLayout = () => {
       label: t('nav.submitEvidence'),
       path: activeTaskId ? `/worker/tasks/${activeTaskId}/evidence` : null,
       disabled: !activeTaskId,
-      disabledHint: 'No active work order selected',
+      disabledHint: 'Select or accept an assigned work order first',
       icon: 'fact_check',
       match: (pathname) => /^\/worker\/tasks\/[^/]+\/evidence$/.test(pathname)
     },

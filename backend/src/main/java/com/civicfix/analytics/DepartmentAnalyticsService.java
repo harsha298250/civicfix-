@@ -47,7 +47,7 @@ public class DepartmentAnalyticsService {
         String sqlDepts = """
             SELECT DISTINCT COALESCE(u.department, 'Unassigned') AS dept_name
             FROM users u
-            WHERE u.is_active = true
+            WHERE u.account_status = 'ACTIVE'
         """;
         List<String> departments = jdbcTemplate.query(sqlDepts, (rs, rowNum) -> rs.getString("dept_name"));
 
@@ -97,10 +97,10 @@ public class DepartmentAnalyticsService {
         String sqlStaff;
         Object[] staffParams;
         if ("Unassigned".equalsIgnoreCase(dept)) {
-            sqlStaff = "SELECT COUNT(DISTINCT u.id) FROM users u WHERE u.is_active = true AND (u.department IS NULL OR u.department = '')";
+            sqlStaff = "SELECT COUNT(DISTINCT u.id) FROM users u WHERE u.account_status = 'ACTIVE' AND (u.department IS NULL OR u.department = '')";
             staffParams = new Object[]{};
         } else {
-            sqlStaff = "SELECT COUNT(DISTINCT u.id) FROM users u WHERE u.is_active = true AND LOWER(u.department) = LOWER(?)";
+            sqlStaff = "SELECT COUNT(DISTINCT u.id) FROM users u WHERE u.account_status = 'ACTIVE' AND LOWER(u.department) = LOWER(?)";
             staffParams = new Object[]{dept};
         }
         Long staffCountObj = jdbcTemplate.queryForObject(sqlStaff, Long.class, staffParams);

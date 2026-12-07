@@ -46,6 +46,8 @@ import java.util.UUID;
 @Component
 public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
 
+    public static final String BEARER_AUTH_SUCCESS_ATTR = "CIVICFIX_FIREBASE_BEARER_AUTHENTICATED";
+
     private static final Logger log = LoggerFactory.getLogger(FirebaseAuthenticationFilter.class);
 
     private final FirebaseTokenVerifier tokenVerifier;
@@ -107,6 +109,7 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
                                     new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
                             authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                             SecurityContextHolder.getContext().setAuthentication(authToken);
+                            request.setAttribute(BEARER_AUTH_SUCCESS_ATTR, Boolean.TRUE);
                         } else if (user != null && !"ACTIVE".equalsIgnoreCase(user.getAccountStatus())) {
                             log.warn("[FIREBASE_FILTER] Inactive or disabled user attempted access: {}", user.getId());
                         }

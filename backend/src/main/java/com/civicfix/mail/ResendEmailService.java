@@ -212,7 +212,7 @@ public class ResendEmailService implements EmailService {
                 "Password Reset Instructions",
                 "<p>A password reset was requested for your CivicFix account.</p>"
                         + "<p>Click the secure link below to create a new password. This link is single-use and expires in 15 minutes:</p>"
-                        + "<p style=\"margin: 24px 0;\"><a href=\"" + resetUrl + "\" style=\"display: inline-block; background-color: #137A70; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;\">Reset Password</a></p>"
+                        + "<p style=\"margin: 24px 0;\"><a href=\"" + escapeHtml(resetUrl) + "\" style=\"display: inline-block; background-color: #137A70; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;\">Reset Password</a></p>"
                         + "<p style=\"font-size: 12px; color: #667384;\">If you did not request this reset, you can safely ignore this email. Your current password remains secure.</p>"
         );
     }

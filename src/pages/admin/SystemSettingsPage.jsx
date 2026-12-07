@@ -33,7 +33,6 @@ const SystemSettingsPage = () => {
     let isMounted = true;
 
     const loadPlatformSettings = async () => {
-      // 1. Fetch real SLA policy matrix from PostgreSQL via /api/admin/sla-policies
       setLoadingSla(true);
       setSlaError(null);
       try {
@@ -50,7 +49,6 @@ const SystemSettingsPage = () => {
         if (isMounted) setLoadingSla(false);
       }
 
-      // 2. Fetch demo dataset availability via /api/admin/demo/status
       setLoadingDemoStatus(true);
       try {
         const status = await adminService.getDemoStatus();
@@ -72,6 +70,19 @@ const SystemSettingsPage = () => {
       isMounted = false;
     };
   }, []);
+
+  const retryLoadSla = async () => {
+    setLoadingSla(true);
+    setSlaError(null);
+    try {
+      const policies = await adminService.getSlaPolicies();
+      setSlaPolicies(Array.isArray(policies) ? policies : []);
+    } catch (err) {
+      setSlaError(err?.message || 'Failed to load SLA policy matrix from database');
+    } finally {
+      setLoadingSla(false);
+    }
+  };
 
   const handleResetDemoData = async () => {
     if (!window.confirm('Reset demo dataset in PostgreSQL? This will delete all is_demo=true records and deterministically reseed 40 Chennai civic tickets.')) {
@@ -118,7 +129,7 @@ const SystemSettingsPage = () => {
             Platform & Governance Settings
           </h1>
           <p className="text-sm text-[#667384]">
-            Immutable system configurations, SLA policy matrices, GIS operational boundaries, and security parameters.
+            Controlled system governance configurations, SLA policy matrices, GIS operational boundaries, and security parameters.
           </p>
         </div>
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200">
@@ -151,9 +162,18 @@ const SystemSettingsPage = () => {
               Loading SLA policy matrix from database...
             </div>
           ) : slaError ? (
-            <div className="p-5 bg-red-50 text-xs text-red-700 flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px]">error</span>
-              {slaError}
+            <div className="p-5 bg-red-50 text-xs text-red-700 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[18px]">error</span>
+                <span>{slaError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={retryLoadSla}
+                className="px-3 py-1.5 rounded-lg bg-red-700 text-white font-semibold hover:bg-red-800 shrink-0"
+              >
+                Retry
+              </button>
             </div>
           ) : (
             <div className="overflow-x-auto">
