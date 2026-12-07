@@ -314,6 +314,7 @@ class ComplaintAuthorizationIntegrationTest {
         // 2. Bearer-authenticated citizen POST without CSRF cookie succeeds (201 Created)
         mockMvc.perform(post("/api/complaints")
                         .header("Authorization", "Bearer stateless-firebase-jwt-marker")
+                        .requestAttr(com.civicfix.auth.firebase.FirebaseAuthenticationFilter.BEARER_AUTH_SUCCESS_ATTR, Boolean.TRUE)
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(citizenPrincipal))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(createReq)))
