@@ -36,10 +36,11 @@ describe('Phase 10 Post-Deployment Repair Regression Tests', () => {
     assert.match(loginSrc, /selectedRole === 'OFFICER' && !isStaffRole/);
   });
 
-  test('Issue D: firebaseAuth registerCitizen rolls back orphaned Firebase user if backend session creation fails', () => {
+  test('Issue D: firebaseAuth registerCitizen defers backend session creation until email verification completes', () => {
     const firebaseAuthSrc = readSrc('src/services/firebaseAuth.js');
-    assert.match(firebaseAuthSrc, /await firebaseUser\.delete\(\)/);
-    assert.match(firebaseAuthSrc, /createFirebaseSession\(idToken/);
+    assert.match(firebaseAuthSrc, /sendEmailVerification\(firebaseUser/);
+    assert.match(firebaseAuthSrc, /completeVerifiedRegistration:/);
+    assert.match(firebaseAuthSrc, /exchangeFirebaseSession\(idToken/);
   });
 
   test('Issue H: ReportComplaintPage Intake & Verification Notice uses i18n keys with full en/ta parity', () => {

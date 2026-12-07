@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { useApp } from '../../context/AppContext';
 import { useTranslation } from '../../context/LanguageContext';
 import LanguageToggle from '../../components/common/LanguageToggle';
 import InstallPwaButton from '../../components/common/InstallPwaButton';
@@ -8,11 +9,14 @@ import { firebaseAuthService } from '../../services/firebaseAuth';
 
 export const VerifyEmailPage = () => {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { setCurrentUser, showToast } = useApp();
   const rawToken = searchParams.get('token') || searchParams.get('oobCode') || '';
   const isFirebaseCode = searchParams.has('oobCode') || searchParams.get('mode') === 'verifyEmail';
   const { t } = useTranslation();
 
   const [verifying, setVerifying] = useState(!!rawToken.trim());
+  const [completingSession, setCompletingSession] = useState(false);
   const [status, setStatus] = useState(rawToken.trim() ? 'verifying' : 'idle'); // 'idle' | 'verifying' | 'success' | 'error'
   const [statusMessage, setStatusMessage] = useState('');
 
@@ -144,10 +148,37 @@ export const VerifyEmailPage = () => {
                   You can now sign in with your email and password to access the CivicFix portal.
                 </p>
               </div>
-              <div className="pt-4">
+              <div className="pt-4 flex flex-col gap-2">
+                {firebaseAuthService.hasActiveFirebaseUser && firebaseAuthService.hasActiveFirebaseUser() && (
+                  <button
+                    type="button"
+                    disabled={completingSession}
+                    onClick={async () => {
+                      setCompletingSession(true);
+                      try {
+                        const res = await firebaseAuthService.completeVerifiedRegistration();
+                        if (res?.verified && res.user) {
+                          setCurrentUser(res.user);
+                          showToast('Account verified! Welcome to CivicFix.', 'success');
+                          navigate('/citizen/dashboard');
+                          return;
+                        }
+                        navigate('/login');
+                      } catch {
+                        navigate('/login');
+                      } finally {
+                        setCompletingSession(false);
+                      }
+                    }}
+                    className="w-full min-h-[44px] py-2.5 bg-[#137A70] hover:bg-[#0F625B] text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">dashboard</span>
+                    <span>{completingSession ? 'Activating Session...' : 'Continue to Citizen Dashboard'}</span>
+                  </button>
+                )}
                 <Link
                   to="/login"
-                  className="w-full min-h-[44px] py-2.5 bg-[#137A70] hover:bg-[#0F625B] text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2"
+                  className="w-full min-h-[44px] py-2.5 bg-slate-100 hover:bg-slate-200 text-[#18232F] text-sm font-semibold rounded-xl transition-all flex items-center justify-center gap-2"
                 >
                   <span className="material-symbols-outlined text-[18px]">login</span>
                   <span>Sign In Now</span>

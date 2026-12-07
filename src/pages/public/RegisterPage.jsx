@@ -5,7 +5,7 @@ import { useTranslation } from '../../context/LanguageContext';
 import LanguageToggle from '../../components/common/LanguageToggle';
 import ThemeToggle from '../../components/common/ThemeToggle';
 import { authService } from '../../services/authService';
-import { firebaseAuthService } from '../../services/firebaseAuth';
+import { firebaseAuthService, maskEmail } from '../../services/firebaseAuth';
 import { isValidIndianPhone, formatIndianPhone } from '../../utils/phoneUtils';
 
 export const RegisterPage = () => {
@@ -32,9 +32,39 @@ export const RegisterPage = () => {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [duplicateAccountNotice, setDuplicateAccountNotice] = useState(false);
-  const [registrationSuccessEmail, setRegistrationSuccessEmail] = useState('');
+  const [registrationSuccessEmail, setRegistrationSuccessEmail] = useState(null);
   const [checkingVerification, setCheckingVerification] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [recoveringExisting, setRecoveringExisting] = useState(false);
   const [verificationStatusNotice, setVerificationStatusNotice] = useState(null);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    let mounted = true;
+    if (firebaseAuthService.isConfigured() && typeof firebaseAuthService.handleGoogleRedirectResult === 'function') {
+      setGoogleLoading(true);
+      firebaseAuthService.handleGoogleRedirectResult()
+        .then((user) => {
+          if (!mounted || !user) return;
+          setCurrentUser(user);
+          showToast(`Welcome to CivicFix, ${user.name}!`, 'success');
+          navigate('/citizen/dashboard');
+        })
+        .catch((err) => {
+          if (mounted) setErrorMsg(err.message || 'Google registration failed. Please try again.');
+        })
+        .finally(() => {
+          if (mounted) setGoogleLoading(false);
+        });
+    }
+    return () => { mounted = false; };
+  }, []);
 
   // Password strength calculator
   const calculatePasswordStrength = (pass) => {
@@ -107,6 +137,9 @@ export const RegisterPage = () => {
       setErrorMsg('');
       try {
         const user = await firebaseAuthService.signInWithGoogle(false);
+        if (user?.redirectInitiated) {
+          return;
+        }
         setCurrentUser(user);
         showToast(`Welcome to CivicFix, ${user.name}!`, 'success');
         navigate('/citizen/dashboard');
@@ -227,8 +260,12 @@ export const RegisterPage = () => {
         });
       }
 
-      if (newUser && newUser.status === 'PENDING_VERIFICATION') {
-        setRegistrationSuccessEmail(formData.email.trim());
+      if (newUser && (newUser.status === 'PENDING_VERIFICATION' || newUser.requiresVerification)) {
+        setRegistrationSuccessEmail({
+          email: newUser.email || formData.email.trim(),
+          maskedEmail: newUser.maskedEmail || maskEmail(formData.email.trim())
+        });
+        setResendCooldown(60);
         return;
       }
 
@@ -236,7 +273,10 @@ export const RegisterPage = () => {
       showToast('Citizen account registered successfully!', 'success');
       navigate('/citizen/dashboard');
     } catch (err) {
-      if (err.message && err.message.includes('already registered')) {
+      if (
+        err?.code === 'auth/email-already-in-use' ||
+        (err.message && (err.message.includes('already registered') || err.message.includes('already exists')))
+      ) {
         setDuplicateAccountNotice(true);
       }
       setErrorMsg(err.message || 'Unable to complete citizen registration.');
@@ -245,8 +285,48 @@ export const RegisterPage = () => {
     }
   };
 
+  const handleRecoverExistingAccount = async () => {
+    if (!formData.email.trim() || !formData.password) {
+      setErrorMsg('Enter your existing password above to recover or verify this account, or use Forgot Password.');
+      return;
+    }
+    setRecoveringExisting(true);
+    setErrorMsg('');
+    try {
+      const result = await firebaseAuthService.recoverUnverifiedAccount(
+        formData.email.trim(),
+        formData.password,
+        {
+          email: formData.email.trim().toLowerCase(),
+          name: formData.name.trim(),
+          ward: formData.ward.trim(),
+          phone: formData.phone ? formatIndianPhone(formData.phone.trim()) : ''
+        }
+      );
+      if (result?.status === 'PENDING_VERIFICATION') {
+        setDuplicateAccountNotice(false);
+        setRegistrationSuccessEmail({
+          email: result.email,
+          maskedEmail: result.maskedEmail || maskEmail(result.email)
+        });
+        setResendCooldown(60);
+        return;
+      }
+      if (result?.user) {
+        setCurrentUser(result.user);
+        showToast('Account verified and signed in!', 'success');
+        navigate('/citizen/dashboard');
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Unable to verify existing account. Please check your password or reset it.');
+    } finally {
+      setRecoveringExisting(false);
+    }
+  };
+
   // If email verification is required, render confirmation view
   if (registrationSuccessEmail) {
+    const displayMasked = registrationSuccessEmail.maskedEmail || maskEmail(registrationSuccessEmail.email || registrationSuccessEmail);
     return (
       <div className="w-full min-h-[calc(100vh-64px)] flex flex-col items-center justify-center p-4 sm:p-6 bg-[#F5F7FA]">
         <div className="w-full max-w-md mx-auto bg-white rounded-2xl p-6 sm:p-8 shadow-sm border border-[#E2E7ED] space-y-6 text-center animate-fade-in">
@@ -254,71 +334,107 @@ export const RegisterPage = () => {
             <span className="material-symbols-outlined text-[32px]">mark_email_read</span>
           </div>
           <div className="space-y-2">
-            <h1 className="text-xl font-bold text-[#18232F]">Verify Your Email Address</h1>
+            <h1 className="text-xl font-bold text-[#18232F]">Verification email sent successfully.</h1>
             <p className="text-xs text-[#667384] leading-relaxed">
-              We have sent a verification email to <strong className="text-[#18232F]">{registrationSuccessEmail}</strong>.
+              Sent to <strong className="text-[#18232F]">{displayMasked}</strong>.
             </p>
             <p className="text-xs text-[#667384] leading-relaxed">
-              Please click the verification link in your inbox to activate your CivicFix citizen account before logging in.
+              Please check your inbox and click the verification link to activate your CivicFix account. Check your spam or junk folder if it does not arrive within a minute.
             </p>
             {verificationStatusNotice && (
-              <div className={`p-3 rounded-xl text-xs border ${
-                verificationStatusNotice.verified
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-amber-50 border-amber-200 text-amber-800'
-              }`}>
+              <div
+                role="status"
+                className={`p-3 rounded-xl text-xs border ${
+                  verificationStatusNotice.verified
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-amber-50 border-amber-200 text-amber-800'
+                }`}
+              >
                 {verificationStatusNotice.message}
               </div>
             )}
           </div>
-          <div className="pt-2 flex flex-col gap-2">
+          <div className="pt-2 flex flex-col gap-2.5">
             {firebaseAuthService.isConfigured() && (
-              <button
-                type="button"
-                disabled={checkingVerification}
-                onClick={async () => {
-                  setCheckingVerification(true);
-                  setVerificationStatusNotice(null);
-                  try {
-                    const isVerified = await firebaseAuthService.checkCurrentUserVerification();
-                    if (isVerified) {
-                      setVerificationStatusNotice({
-                        verified: true,
-                        message: 'Email verified! You can now proceed to Sign In.'
+              <>
+                <button
+                  type="button"
+                  disabled={checkingVerification}
+                  onClick={async () => {
+                    setCheckingVerification(true);
+                    setVerificationStatusNotice(null);
+                    try {
+                      const completion = await firebaseAuthService.completeVerifiedRegistration({
+                        name: formData.name.trim(),
+                        ward: formData.ward.trim(),
+                        phone: formData.phone ? formatIndianPhone(formData.phone.trim()) : ''
                       });
-                    } else {
+                      if (completion?.verified && completion.user) {
+                        setCurrentUser(completion.user);
+                        showToast('Email verified and citizen account activated!', 'success');
+                        navigate(completion.user.role === 'CITIZEN' ? '/citizen/dashboard' : '/login');
+                        return;
+                      }
                       setVerificationStatusNotice({
                         verified: false,
-                        message: 'Email is not verified yet. Please click the link in your inbox (check spam if needed) and try again.'
+                        message: 'Email is not verified yet. Please click the verification link in your inbox (check spam/junk) and try again.'
                       });
+                    } catch (err) {
+                      setVerificationStatusNotice({
+                        verified: false,
+                        message: err?.message || 'Unable to complete verification right now. Please try again or sign in.'
+                      });
+                    } finally {
+                      setCheckingVerification(false);
                     }
-                  } catch {
-                    setVerificationStatusNotice({
-                      verified: false,
-                      message: 'Unable to check status right now. Please sign in after clicking the link in your email.'
-                    });
-                  } finally {
-                    setCheckingVerification(false);
-                  }
-                }}
-                className="w-full min-h-[40px] py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 disabled:opacity-60"
-              >
-                <span className="material-symbols-outlined text-[16px]">refresh</span>
-                <span>{checkingVerification ? 'Checking Status...' : 'I Have Verified — Check Status'}</span>
-              </button>
+                  }}
+                  className="w-full min-h-[44px] py-2.5 bg-[#137A70] hover:bg-[#0F625B] text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 disabled:opacity-60"
+                >
+                  <span className="material-symbols-outlined text-[18px]">verified</span>
+                  <span>{checkingVerification ? 'Checking Verification Status...' : 'Check Verification Status'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={resendingVerification || resendCooldown > 0}
+                  onClick={async () => {
+                    setResendingVerification(true);
+                    setVerificationStatusNotice(null);
+                    try {
+                      await firebaseAuthService.resendVerificationEmail();
+                      setResendCooldown(60);
+                      setVerificationStatusNotice({
+                        verified: true,
+                        message: `Verification email re-sent to ${displayMasked}. Please check your inbox and spam folder.`
+                      });
+                    } catch (err) {
+                      setVerificationStatusNotice({
+                        verified: false,
+                        message: err?.message || 'Unable to resend verification email right now. Please wait before retrying.'
+                      });
+                    } finally {
+                      setResendingVerification(false);
+                    }
+                  }}
+                  className="w-full min-h-[40px] py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 disabled:opacity-60"
+                >
+                  <span className="material-symbols-outlined text-[16px]">forward_to_inbox</span>
+                  <span>
+                    {resendingVerification
+                      ? 'Sending...'
+                      : resendCooldown > 0
+                      ? `Resend Verification Email (${resendCooldown}s)`
+                      : 'Resend Verification Email'}
+                  </span>
+                </button>
+              </>
             )}
             <Link
               to="/login"
-              className="w-full min-h-[44px] py-2.5 bg-[#137A70] hover:bg-[#0F625B] text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2"
-            >
-              <span className="material-symbols-outlined text-[18px]">login</span>
-              <span>Proceed to Sign In</span>
-            </Link>
-            <Link
-              to="/verify-email"
               className="w-full min-h-[40px] py-2 bg-slate-100 hover:bg-slate-200 text-[#18232F] text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5"
             >
-              <span>Resend Verification Email</span>
+              <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+              <span>Back to Login</span>
             </Link>
           </div>
         </div>
@@ -376,13 +492,28 @@ export const RegisterPage = () => {
               <div className="leading-relaxed flex-1">
                 <p>{errorMsg}</p>
                 {duplicateAccountNotice && (
-                  <div className="mt-2 pt-2 border-t border-red-200 flex items-center gap-2">
-                    <span className="text-[11px] font-semibold text-red-900">Already have an account?</span>
+                  <div className="mt-2 pt-2 border-t border-red-200 flex flex-wrap items-center gap-2">
+                    {firebaseAuthService.isConfigured() && (
+                      <button
+                        type="button"
+                        disabled={recoveringExisting}
+                        onClick={handleRecoverExistingAccount}
+                        className="px-2.5 py-1 bg-[#137A70] hover:bg-[#0F625B] text-white rounded text-[10px] font-semibold transition-colors disabled:opacity-60"
+                      >
+                        {recoveringExisting ? 'Checking Account...' : 'Verify with Password & Send Link'}
+                      </button>
+                    )}
                     <Link
                       to="/login"
                       className="px-2 py-1 bg-red-700 hover:bg-red-800 text-white rounded text-[10px] font-semibold transition-colors"
                     >
-                      Sign In Now
+                      Sign In
+                    </Link>
+                    <Link
+                      to="/forgot-password"
+                      className="px-2 py-1 bg-white border border-red-300 text-red-800 hover:bg-red-100 rounded text-[10px] font-semibold transition-colors"
+                    >
+                      Forgot Password
                     </Link>
                   </div>
                 )}

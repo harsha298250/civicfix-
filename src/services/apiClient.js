@@ -30,6 +30,8 @@ export const API_BASE_URL = getApiBaseUrl();
  */
 import { auth } from './firebaseConfig.js';
 
+let cachedCsrfToken = null;
+
 export const getCookie = (name) => {
   if (typeof document === 'undefined') return null;
   const match = document.cookie.match(new RegExp('(^|;\\s*)(' + name + ')=([^;]*)'));
@@ -81,13 +83,13 @@ export async function apiRequest(endpoint, options = {}, isRetry = false) {
     if (!headers['Content-Type'] && !(options.body instanceof FormData)) {
       headers['Content-Type'] = 'application/json';
     }
-    const csrfToken = getCookie('XSRF-TOKEN');
+    const csrfToken = getCookie('XSRF-TOKEN') || cachedCsrfToken;
     if (csrfToken) {
       headers['X-XSRF-TOKEN'] = csrfToken;
     }
   }
 
-  const timeoutMs = options.timeout || 15000;
+  const timeoutMs = options.timeout || 25000;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -111,6 +113,9 @@ export async function apiRequest(endpoint, options = {}, isRetry = false) {
     let data = null;
     if (contentType && contentType.includes('application/json')) {
       data = await response.json();
+      if (endpoint.includes('/auth/csrf') && data?.data?.token) {
+        cachedCsrfToken = data.data.token;
+      }
     }
 
     if (!response.ok) {
@@ -123,9 +128,15 @@ export async function apiRequest(endpoint, options = {}, isRetry = false) {
 
         if (isCsrfFailure) {
           try {
-            // Re-seed CSRF cookie via dedicated un-ignored GET /api/auth/csrf endpoint (PH7-SEC-01)
+            // Re-seed CSRF token via dedicated un-ignored GET /api/auth/csrf endpoint (PH7-SEC-01)
             const csrfUrl = url.includes('/api/') ? url.split('/api/')[0] + '/api/auth/csrf' : '/api/auth/csrf';
-            await fetch(csrfUrl, { method: 'GET', credentials: 'include' });
+            const csrfResp = await fetch(csrfUrl, { method: 'GET', credentials: 'include' });
+            if (csrfResp.ok) {
+              const csrfData = await csrfResp.json().catch(() => null);
+              if (csrfData?.data?.token) {
+                cachedCsrfToken = csrfData.data.token;
+              }
+            }
             return await apiRequest(endpoint, options, true);
           } catch (retryErr) {
             // If recovery fails, fall through to standard error handling
@@ -183,18 +194,18 @@ export async function apiRequest(endpoint, options = {}, isRetry = false) {
  */
 export const apiClient = {
   // Health
-  checkHealth: () => apiRequest('/health'),
+  checkHealth: () => apiRequest('/health', { timeout: 45000 }),
 
   // Auth Endpoints
   auth: {
     register: (payload) => apiRequest('/auth/register', { method: 'POST', body: payload }),
     login: (identifier, password, rememberMe = false) =>
-      apiRequest('/auth/login', { method: 'POST', body: { identifier, password, rememberMe } }),
-    loginWithGoogle: (payload) => apiRequest('/auth/google', { method: 'POST', body: payload }),
+      apiRequest('/auth/login', { method: 'POST', body: { identifier, password, rememberMe }, timeout: 45000 }),
+    loginWithGoogle: (payload) => apiRequest('/auth/google', { method: 'POST', body: payload, timeout: 45000 }),
     verifyEmail: (token) => apiRequest('/auth/verify-email', { method: 'POST', body: { token } }),
     resendVerification: (email) => apiRequest('/auth/resend-verification', { method: 'POST', body: { email } }),
     logout: () => apiRequest('/auth/logout', { method: 'POST' }),
-    getCurrentUser: () => apiRequest('/auth/me'),
+    getCurrentUser: () => apiRequest('/auth/me', { timeout: 45000 }),
     forgotPassword: (email) => apiRequest('/auth/forgot-password', { method: 'POST', body: { email } }),
     resetPassword: (payload) => apiRequest('/auth/reset-password', { method: 'POST', body: payload }),
     verifyStaffActivation: (token) => apiRequest('/auth/staff-activation/verify', { method: 'POST', body: { token } }),
@@ -202,7 +213,8 @@ export const apiClient = {
     createFirebaseSession: (idToken, metadata = {}) =>
       apiRequest('/auth/firebase/session', {
         method: 'POST',
-        body: { idToken, ...metadata }
+        body: { idToken, ...metadata },
+        timeout: 45000
       })
   },
 

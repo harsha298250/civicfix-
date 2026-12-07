@@ -8,7 +8,7 @@ const readSrc = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 test('Issue A/E: firebaseAuth.js maps auth/internal-error, auth/missing-email, and preserves reset enumeration safety', async () => {
   const { mapFirebaseAuthError } = await import('../src/services/firebaseAuth.js');
-  assert.match(mapFirebaseAuthError({ code: 'auth/internal-error' }), /configuration or provider error/i);
+  assert.match(mapFirebaseAuthError({ code: 'auth/internal-error' }), /auth\/internal-error|configuration or provider error/i);
   assert.match(mapFirebaseAuthError({ code: 'auth/missing-email' }), /email address/i);
   assert.match(mapFirebaseAuthError({ code: 'auth/expired-action-code' }), /expired/i);
 

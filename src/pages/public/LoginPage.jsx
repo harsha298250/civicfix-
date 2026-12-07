@@ -12,7 +12,7 @@ import { detectContactType, formatIndianPhone, isValidIndianPhone } from '../../
 
 export const LoginPage = () => {
   const navigate = useNavigate();
-  const { setCurrentUser, showToast } = useApp();
+  const { setCurrentUser, setServerUnreachable, showToast } = useApp();
   const { t } = useTranslation();
 
   const [selectedRole, setSelectedRole] = useState('CITIZEN');
@@ -29,19 +29,32 @@ export const LoginPage = () => {
 
   useEffect(() => {
     let mounted = true;
-    apiClient.checkHealth()
-      .then((res) => {
-        if (mounted) setBackendStatus({ checked: true, online: true, version: res?.version || '1.0.0' });
-      })
-      .catch(() => {
-        if (mounted) setBackendStatus({ checked: true, online: false });
-      });
+    let retryTimer = null;
+
+    const runHealthProbe = (allowRetry = true) => {
+      apiClient.checkHealth()
+        .then((res) => {
+          if (!mounted) return;
+          setBackendStatus({ checked: true, online: true, version: res?.version || '1.0.0' });
+          if (setServerUnreachable) setServerUnreachable(false);
+        })
+        .catch(() => {
+          if (!mounted) return;
+          setBackendStatus({ checked: true, online: false });
+          if (allowRetry) {
+            retryTimer = setTimeout(() => runHealthProbe(false), 6000);
+          }
+        });
+    };
+
+    runHealthProbe(true);
 
     if (firebaseAuthService.isConfigured() && typeof firebaseAuthService.handleGoogleRedirectResult === 'function') {
       setGoogleLoading(true);
       firebaseAuthService.handleGoogleRedirectResult()
         .then((user) => {
           if (!mounted || !user) return;
+          if (setServerUnreachable) setServerUnreachable(false);
           setCurrentUser(user);
           showToast(`Welcome back, ${user.name}! (Signed in with Firebase Google)`, 'success');
           if (user.role === 'OFFICER') navigate('/officer/dashboard');
@@ -58,7 +71,10 @@ export const LoginPage = () => {
         });
     }
 
-    return () => { mounted = false; };
+    return () => {
+      mounted = false;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, []);
 
   // Initialize Google Identity Services if client ID is configured
@@ -125,6 +141,7 @@ export const LoginPage = () => {
         if (user?.redirectInitiated) {
           return;
         }
+        if (setServerUnreachable) setServerUnreachable(false);
         setCurrentUser(user);
         showToast(`Welcome back, ${user.name}! (Signed in with Firebase Google)`, 'success');
 
@@ -223,6 +240,7 @@ export const LoginPage = () => {
         return;
       }
 
+      if (setServerUnreachable) setServerUnreachable(false);
       setCurrentUser(user);
       const modeLabel = (user.authSource && user.authSource.includes('FIREBASE'))
         ? ' (Firebase Authenticated)'
@@ -340,12 +358,12 @@ export const LoginPage = () => {
                 {backendStatus.online ? (
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-                    Spring Boot & PostgreSQL Connected
+                    {t('auth.backendConnected')}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                    {isDemoModeEnabled() ? 'Backend Offline (Demo Fallback Active)' : 'Municipal Backend Unreachable'}
+                    {isDemoModeEnabled() ? 'Backend Offline (Demo Fallback Active)' : t('auth.backendUnreachable')}
                   </span>
                 )}
               </div>
@@ -366,17 +384,55 @@ export const LoginPage = () => {
               </div>
 
               {isPendingVerificationError && (
-                <div className="pt-2 border-t border-red-200/80 flex items-center justify-between">
+                <div className="pt-2 border-t border-red-200/80 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] text-red-800 font-medium">Need another activation link?</span>
-                  <button
-                    type="button"
-                    onClick={handleResendVerification}
-                    disabled={resending}
-                    className="px-2.5 py-1 bg-red-700 hover:bg-red-800 text-white rounded-lg text-[10px] font-semibold transition-colors disabled:opacity-60 flex items-center gap-1"
-                  >
-                    {resending && <span className="material-symbols-outlined text-[12px] animate-spin">progress_activity</span>}
-                    <span>Resend Email</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {firebaseAuthService.hasActiveFirebaseUser && firebaseAuthService.hasActiveFirebaseUser() && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setLoading(true);
+                          try {
+                            const res = await firebaseAuthService.completeVerifiedRegistration();
+                            if (res?.verified && res.user) {
+                              if (setServerUnreachable) setServerUnreachable(false);
+                              setCurrentUser(res.user);
+                              showToast(`Welcome back, ${res.user.name}!`, 'success');
+                              if (res.user.role === 'OFFICER') navigate('/officer/dashboard');
+                              else if (res.user.role === 'SUPERVISOR') navigate('/supervisor/escalations');
+                              else if (res.user.role === 'WORKER') navigate('/worker/dashboard');
+                              else if (res.user.role === 'ADMIN') navigate('/admin/dashboard');
+                              else navigate('/citizen/dashboard');
+                              return;
+                            }
+                            setResendStatus({
+                              type: 'error',
+                              message: 'Email is not verified yet. Please click the verification link in your inbox first.'
+                            });
+                          } catch (err) {
+                            setResendStatus({
+                              type: 'error',
+                              message: err?.message || 'Unable to verify status right now.'
+                            });
+                          } finally {
+                            setLoading(false);
+                          }
+                        }}
+                        className="px-2.5 py-1 bg-[#137A70] hover:bg-[#0F625B] text-white rounded-lg text-[10px] font-semibold transition-colors"
+                      >
+                        I Have Verified
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleResendVerification}
+                      disabled={resending}
+                      className="px-2.5 py-1 bg-red-700 hover:bg-red-800 text-white rounded-lg text-[10px] font-semibold transition-colors disabled:opacity-60 flex items-center gap-1"
+                    >
+                      {resending && <span className="material-symbols-outlined text-[12px] animate-spin">progress_activity</span>}
+                      <span>Resend Email</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -515,12 +571,12 @@ export const LoginPage = () => {
               </div>
               <p id="login-identifier-hint" className="text-[11px] text-[#667384] mt-1">
                 {firebaseAuthService.isConfigured()
-                  ? 'Enter your registered email address (Firebase Authentication).'
-                  : 'Accepts registered email or standard 10-digit Indian mobile (+91).'}
+                  ? t('auth.firebaseEmailHint')
+                  : t('auth.standardIdentifierHint')}
               </p>
               {selectedRole === 'CITIZEN' && identifier.trim().toLowerCase().endsWith('@civicfix.gov') && (
                 <p className="text-[11px] text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-2.5 py-1.5 mt-1.5">
-                  Municipal staff account detected — after sign-in you will be directed to your backend-authorized staff workspace.
+                  {t('auth.staffAccountTabHint')}
                 </p>
               )}
             </div>
@@ -576,7 +632,7 @@ export const LoginPage = () => {
                   onChange={(e) => setRememberMe(e.target.checked)}
                   className="w-4 h-4 rounded border-slate-300 text-[#137A70] focus:ring-[#137A70] transition-colors"
                 />
-                <span className="text-xs text-[#18232F] font-medium">Remember me (30 days)</span>
+                <span className="text-xs text-[#18232F] font-medium">{t('auth.rememberMe')}</span>
               </label>
 
               <Link
@@ -605,7 +661,7 @@ export const LoginPage = () => {
             {/* Or Divider */}
             <div className="relative flex py-1 items-center">
               <div className="flex-grow border-t border-[#E2E7ED]"></div>
-              <span className="flex-shrink mx-3 text-[11px] text-[#667384] uppercase font-semibold">Or continue with</span>
+              <span className="flex-shrink mx-3 text-[11px] text-[#667384] uppercase font-semibold">{t('auth.orContinueWith')}</span>
               <div className="flex-grow border-t border-[#E2E7ED]"></div>
             </div>
 
@@ -634,7 +690,7 @@ export const LoginPage = () => {
                   d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.25 2.64 1.26 6.59l4.02 3.14c.95-2.83 3.6-4.98 6.72-4.98z"
                 />
               </svg>
-              <span>{googleLoading ? 'Connecting with Google...' : 'Continue with Google'}</span>
+              <span>{googleLoading ? t('auth.connectingGoogle') : t('auth.continueWithGoogle')}</span>
             </button>
           </form>
 

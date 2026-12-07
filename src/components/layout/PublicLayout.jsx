@@ -84,23 +84,26 @@ export const PublicLayout = () => {
           </nav>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <InstallPwaButton />
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <div className="hidden sm:inline-flex">
+              <InstallPwaButton />
+            </div>
             <ThemeToggle />
             <LanguageToggle />
 
             <Link
               to="/login"
-              className="hidden sm:inline-flex items-center justify-center h-9 px-4 rounded-lg font-label-md text-label-md text-on-surface hover:bg-surface-container transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="hidden sm:inline-flex items-center justify-center h-9 px-4 rounded-lg font-label-md text-label-md text-on-surface hover:bg-surface-container transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap"
             >
               {t('auth.signInButton')}
             </Link>
             <Link
               to="/citizen/complaints/new"
-              className="inline-flex items-center gap-1.5 bg-primary-container text-white hover:bg-primary h-9 px-4 rounded-lg font-label-md text-label-md shadow-sm transition-all hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary"
+              className="inline-flex items-center gap-1.5 bg-primary-container text-white hover:bg-primary h-9 px-2.5 sm:px-4 rounded-lg font-label-md text-xs sm:text-label-md shadow-sm transition-all hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary whitespace-nowrap shrink-0"
+              aria-label={t('citizenDashboard.reportNewDefect')}
             >
               <span className="material-symbols-outlined text-[18px]">add_location_alt</span>
-              <span>{t('citizenDashboard.reportNewDefect')}</span>
+              <span className="hidden sm:inline">{t('citizenDashboard.reportNewDefect')}</span>
             </Link>
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}

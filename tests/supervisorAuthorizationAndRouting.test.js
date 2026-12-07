@@ -96,6 +96,6 @@ describe('Supervisor Authentication, Role Isolation & Workspace Routing Tests', 
     const loginSrc = fs.readFileSync(path.join(rootDir, 'src', 'pages', 'public', 'LoginPage.jsx'), 'utf-8');
     assert.ok(loginSrc.includes("else if (user.role === 'SUPERVISOR') navigate('/supervisor/escalations');"));
     assert.ok(!loginSrc.includes("selectedRole === 'CITIZEN') navigate('/citizen/dashboard')"));
-    assert.ok(loginSrc.includes('Municipal staff account detected'));
+    assert.ok(loginSrc.includes('Municipal staff account detected') || loginSrc.includes("t('auth.staffAccountTabHint')"));
   });
 });

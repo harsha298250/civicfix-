@@ -4,10 +4,11 @@ import { useApp } from '../context/AppContext';
 
 const NotFoundPage = () => {
   const navigate = useNavigate();
-  const { currentPersona } = useApp();
+  const { currentUser, currentPersona } = useApp();
+  const activeUser = currentUser || currentPersona;
 
   const getDashboardPath = () => {
-    switch (currentPersona.role) {
+    switch (activeUser?.role) {
       case 'OFFICER':
         return '/officer/dashboard';
       case 'WORKER':
@@ -16,8 +17,10 @@ const NotFoundPage = () => {
         return '/admin/dashboard';
       case 'SUPERVISOR':
         return '/supervisor/escalations';
-      default:
+      case 'CITIZEN':
         return '/citizen/dashboard';
+      default:
+        return '/login';
     }
   };
 
@@ -47,7 +50,7 @@ const NotFoundPage = () => {
             to={getDashboardPath()}
             className="w-full sm:w-auto px-5 py-2.5 text-sm font-semibold text-white bg-[#137A70] hover:bg-[#0F625B] rounded-xl transition-colors shadow-sm"
           >
-            My Dashboard
+            {activeUser?.role ? 'My Dashboard' : 'Sign In'}
           </Link>
           <Link
             to="/"

@@ -48,16 +48,16 @@ export const authService = {
       localStorage.removeItem('civicfix_current_user_v1');
     } catch (e) {}
     try {
+      await apiClient.auth.logout();
+    } catch (e) {
+      // Backend may be offline or unreachable, ignore network failure on logout
+    }
+    try {
       if (firebaseAuthService && typeof firebaseAuthService.signOut === 'function') {
         await firebaseAuthService.signOut();
       }
     } catch (e) {
       // Ignore client-side Firebase teardown error
-    }
-    try {
-      await apiClient.auth.logout();
-    } catch (e) {
-      // Backend may be offline or unreachable, ignore network failure on logout
     }
   },
 
