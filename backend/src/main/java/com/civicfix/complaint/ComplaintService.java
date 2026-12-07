@@ -607,7 +607,15 @@ public class ComplaintService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        page = complaintRepository.findAll(spec, pageable);
+        if (roleIsWorker && effectiveCategory == null && effectiveWard == null && !hasSpatialBounds) {
+            if (status != null) {
+                page = complaintRepository.findByAssignedWorkerIdAndStatusOrderByCreatedAtDesc(principal.getId(), status, pageable);
+            } else {
+                page = complaintRepository.findByAssignedWorkerIdOrderByCreatedAtDesc(principal.getId(), pageable);
+            }
+        } else {
+            page = complaintRepository.findAll(spec, pageable);
+        }
 
         // List view: apply data minimization (isDetailView = false)
         List<ComplaintResponse> dtoList = page.getContent().stream()

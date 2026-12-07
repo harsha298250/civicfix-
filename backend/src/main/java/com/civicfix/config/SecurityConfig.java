@@ -121,8 +121,15 @@ public class SecurityConfig {
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                 .csrfTokenRequestHandler(requestHandler)
                 .ignoringRequestMatchers("/api/auth/login", "/api/auth/google", "/api/auth/register", "/api/auth/verify-email", "/api/auth/resend-verification", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/staff-activation/**", "/api/auth/firebase/session", "/api/webhooks/**", "/api/health", "/actuator/**")
-                .ignoringRequestMatchers(request ->
-                        Boolean.TRUE.equals(request.getAttribute(FirebaseAuthenticationFilter.BEARER_AUTH_SUCCESS_ATTR)))
+                .ignoringRequestMatchers(request -> {
+                    if (Boolean.TRUE.equals(request.getAttribute(FirebaseAuthenticationFilter.BEARER_AUTH_SUCCESS_ATTR))) {
+                        return true;
+                    }
+                    String authHeader = request.getHeader("Authorization");
+                    return authHeader != null && authHeader.startsWith("Bearer ")
+                            && request.getSession(false) == null
+                            && org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() != null;
+                })
             )
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint(authenticationEntryPoint)
