@@ -1,14 +1,16 @@
 /**
- * Calibration-Assisted Defect Measurement Utility
+ * Calibration-Assisted Defect Measurement Utility (Stage 2.8)
  *
- * Enforces the engineering rule that a single monocular RGB photograph cannot
- * yield reliable real-world centimetre dimensions without a known-scale
- * coplanar reference marker. When no valid reference is provided, returns
- * calibrated=false and never invents centimetre values.
+ * Separates three distinct concepts:
+ * 1. Pixel estimate: Image-space bounding-box dimensions (px / px^2).
+ * 2. Calibrated estimate: Coplanar physical planar estimate (cm / cm^2) ONLY when a valid,
+ *    explicitly selected reference marker passes geometric & scale sanity checks.
+ * 3. Not measurable: Returned whenever image quality, marker validity, or defect boundaries
+ *    cannot be verified. Single-image depth is NEVER estimated.
  */
 
 export const CALIBRATION_MARKERS = [
-  { id: 'NONE', label: 'No reference marker (visual analysis only)', knownLengthCm: null },
+  { id: 'NONE', label: 'No reference marker (pixel estimate only)', knownLengthCm: null },
   { id: 'A4_SHEET', label: 'A4 Paper Sheet (29.7 cm)', knownLengthCm: 29.7 },
   { id: 'STANDARD_BRICK', label: 'Standard Clay Brick (21.5 cm)', knownLengthCm: 21.5 },
   { id: 'TRAFFIC_CONE_BASE', label: 'Traffic Cone Base (28.0 cm)', knownLengthCm: 28.0 },
@@ -21,19 +23,43 @@ export function computeCalibratedMeasurement({
   markerPixelSpan = null,
   defectLengthPx = null,
   defectWidthPx = null,
+  coplanarConfirmed = true,
   method = 'Coplanar Reference Scale'
 }) {
+  const lenPx = Number(defectLengthPx);
+  const widPx = Number(defectWidthPx);
+  const hasDefectPx = Number.isFinite(lenPx) && lenPx > 0 && Number.isFinite(widPx) && widPx > 0;
+  const baseLabel = hasDefectPx ? 'Pixel estimate' : 'Not measurable';
+
   if (!markerType || markerType === 'NONE') {
     return {
       calibrated: false,
       provisional: false,
+      measurementLabel: baseLabel,
       method: null,
       estimatedLengthCm: null,
       estimatedWidthCm: null,
       estimatedAreaSqm: null,
       confidence: null,
       unit: null,
-      limitationNote: 'No valid scale reference object selected. Real-world centimetre dimensions are not estimated from an uncalibrated single photo.'
+      limitationNote: hasDefectPx
+        ? 'No reference marker selected. Only image-space pixel estimates are shown; physical cm and depth require on-site measurement.'
+        : 'No valid defect boundary or reference marker selected. Physical dimensions are not measurable.'
+    };
+  }
+
+  if (!coplanarConfirmed) {
+    return {
+      calibrated: false,
+      provisional: false,
+      measurementLabel: baseLabel,
+      method: null,
+      estimatedLengthCm: null,
+      estimatedWidthCm: null,
+      estimatedAreaSqm: null,
+      confidence: null,
+      unit: null,
+      limitationNote: 'Reference object must lie on the same surface plane as the defect. Physical calibration disabled.'
     };
   }
 
@@ -43,48 +69,62 @@ export function computeCalibratedMeasurement({
     : Number(preset?.knownLengthCm);
 
   const refPx = Number(markerPixelSpan);
-  const lenPx = Number(defectLengthPx);
-  const widPx = Number(defectWidthPx);
 
-  if (!Number.isFinite(knownCm) || knownCm <= 0 || !Number.isFinite(refPx) || refPx < 10) {
+  if (!Number.isFinite(knownCm) || knownCm <= 0 || knownCm > 300 || !Number.isFinite(refPx) || refPx < 10 || refPx > 4000) {
     return {
       calibrated: false,
       provisional: false,
+      measurementLabel: baseLabel,
       method: null,
       estimatedLengthCm: null,
       estimatedWidthCm: null,
       estimatedAreaSqm: null,
       confidence: null,
       unit: null,
-      limitationNote: 'Valid reference object size (> 0 cm) and marker pixel span (>= 10 px) are required to compute scale.'
+      limitationNote: 'Reference marker is invalid or too small (< 10 px). Physical dimensions disabled.'
     };
   }
 
-  if (!Number.isFinite(lenPx) || lenPx <= 0 || !Number.isFinite(widPx) || widPx <= 0) {
+  if (!hasDefectPx) {
     return {
       calibrated: false,
       provisional: false,
+      measurementLabel: 'Not measurable',
       method: null,
       estimatedLengthCm: null,
       estimatedWidthCm: null,
       estimatedAreaSqm: null,
       confidence: null,
       unit: null,
-      limitationNote: 'Mark or enter positive defect pixel dimensions to calculate approximate size.'
+      limitationNote: 'No valid defect boundary detected or entered. Mark defect boundaries to estimate size.'
     };
   }
 
   const cmPerPixel = knownCm / refPx;
+  if (!Number.isFinite(cmPerPixel) || cmPerPixel <= 0 || cmPerPixel > 5.0) {
+    return {
+      calibrated: false,
+      provisional: false,
+      measurementLabel: baseLabel,
+      method: null,
+      estimatedLengthCm: null,
+      estimatedWidthCm: null,
+      estimatedAreaSqm: null,
+      confidence: null,
+      unit: null,
+      limitationNote: 'Computed scale factor is unreliable for this image geometry. Physical measurement disabled.'
+    };
+  }
+
   const estimatedLengthCm = Math.round(lenPx * cmPerPixel * 10) / 10;
   const estimatedWidthCm = Math.round(widPx * cmPerPixel * 10) / 10;
   const estimatedAreaSqm = Math.round(((estimatedLengthCm * estimatedWidthCm) / 10000) * 1000) / 1000;
-
-  // Honest heuristic confidence based on marker pixel span (never presented as scientific accuracy)
   const confidence = Math.min(85, Math.max(40, Math.round(45 + Math.min(refPx, 200) * 0.2)));
 
   return {
     calibrated: true,
     provisional: true,
+    measurementLabel: 'Calibrated estimate',
     method,
     markerType,
     knownMarkerCm: knownCm,
@@ -93,24 +133,49 @@ export function computeCalibratedMeasurement({
     estimatedAreaSqm,
     confidence,
     unit: 'cm',
-    limitationNote: 'Provisional planar estimate assuming the reference marker lies on the same surface plane as the defect. Depth cannot be measured from a single RGB photo.'
+    limitationNote: 'Calibrated planar estimate (±15% uncertainty assuming coplanar reference). Depth is NOT measured from a single RGB photo.'
   };
 }
 
 /**
- * Pure pixel-buffer analyzer for client-side canvas auto-detection.
- * Scans RGBA pixel data for:
- * 1) Bright neutral rectangular reference marker (e.g., white A4 sheet)
- * 2) Dark/high-contrast road defect region outside the reference marker
+ * Validates whether a bounding box touches >= 3 edges of the image frame
+ * (a strong indicator of whole-image/background/people false-positive selection).
  */
-export function analyzeDefectImagePixels({ width, height, data }, markerType = 'A4_SHEET', customMarkerCm = null) {
+function touchesMultipleImageEdges(box, width, height, margin = 2) {
+  let edges = 0;
+  if (box.x <= margin) edges++;
+  if (box.y <= margin) edges++;
+  if (box.x + box.width >= width - margin) edges++;
+  if (box.y + box.height >= height - margin) edges++;
+  return edges >= 3;
+}
+
+/**
+ * Pure pixel-buffer analyzer for client-side canvas auto-detection.
+ * Enforces strict geometric, fill-ratio, and image-quality validation so unrelated
+ * photos, shadows, or full-frame rectangles are never misclassified as calibrated defects.
+ */
+export function analyzeDefectImagePixels({ width, height, data }, markerType = 'NONE', customMarkerCm = null) {
   if (!width || !height || !data || data.length < width * height * 4) {
     return {
       markerDetected: false,
       defectDetected: false,
+      imageSuitable: false,
       markerBox: null,
       defectBox: null,
       ...computeCalibratedMeasurement({ markerType: 'NONE' })
+    };
+  }
+
+  if (width < 60 || height < 60) {
+    return {
+      markerDetected: false,
+      defectDetected: false,
+      imageSuitable: false,
+      markerBox: null,
+      defectBox: null,
+      ...computeCalibratedMeasurement({ markerType: 'NONE' }),
+      limitationNote: 'Image resolution is too small (< 60 px) for reliable pixel or marker analysis.'
     };
   }
 
@@ -118,7 +183,6 @@ export function analyzeDefectImagePixels({ width, height, data }, markerType = '
   const lumas = new Float32Array(totalPixels);
   let lumaSum = 0;
 
-  // Detect bright low-saturation reference marker bounding box
   let mMinX = width, mMinY = height, mMaxX = -1, mMaxY = -1, markerCount = 0;
 
   for (let y = 0; y < height; y++) {
@@ -133,7 +197,7 @@ export function analyzeDefectImagePixels({ width, height, data }, markerType = '
 
       const maxC = Math.max(r, g, b);
       const minC = Math.min(r, g, b);
-      if (r > 205 && g > 205 && b > 205 && (maxC - minC) < 35) {
+      if (r > 210 && g > 210 && b > 210 && (maxC - minC) < 28) {
         markerCount++;
         if (x < mMinX) mMinX = x;
         if (y < mMinY) mMinY = y;
@@ -144,20 +208,50 @@ export function analyzeDefectImagePixels({ width, height, data }, markerType = '
   }
 
   const meanLuma = lumaSum / totalPixels;
-  const markerAreaRatio = markerCount / totalPixels;
-  const markerDetected =
-    markerCount >= 40 &&
-    markerAreaRatio >= 0.004 &&
-    markerAreaRatio <= 0.35 &&
-    mMaxX > mMinX &&
-    mMaxY > mMinY;
+  if (meanLuma < 35 || meanLuma > 235) {
+    return {
+      markerDetected: false,
+      defectDetected: false,
+      imageSuitable: false,
+      markerBox: null,
+      defectBox: null,
+      ...computeCalibratedMeasurement({ markerType: 'NONE' }),
+      limitationNote: meanLuma < 35
+        ? 'Image is too dark for reliable boundary detection. Physical measurements disabled.'
+        : 'Image is overexposed for reliable boundary detection. Physical measurements disabled.'
+    };
+  }
 
-  const markerBox = markerDetected
-    ? { x: mMinX, y: mMinY, width: mMaxX - mMinX + 1, height: mMaxY - mMinY + 1 }
-    : null;
+  // Validate reference marker ONLY when user explicitly selected a marker type
+  let markerDetected = false;
+  let markerBox = null;
+  const hasSelectedMarker = Boolean(markerType && markerType !== 'NONE');
 
-  // Detect dark/shadowed defect region outside marker box
-  const darkThreshold = Math.max(25, meanLuma * 0.58);
+  if (hasSelectedMarker && mMaxX > mMinX && mMaxY > mMinY) {
+    const mW = mMaxX - mMinX + 1;
+    const mH = mMaxY - mMinY + 1;
+    const mBoxArea = mW * mH;
+    const markerAreaRatio = markerCount / totalPixels;
+    const markerFillRatio = markerCount / Math.max(1, mBoxArea);
+    const markerAspect = Math.max(mW, mH) / Math.max(1, Math.min(mW, mH));
+    const candidateBox = { x: mMinX, y: mMinY, width: mW, height: mH };
+
+    if (
+      markerCount >= 40 &&
+      markerAreaRatio >= 0.005 &&
+      markerAreaRatio <= 0.22 &&
+      markerFillRatio >= 0.55 &&
+      markerAspect >= 1.0 &&
+      markerAspect <= 3.50 &&
+      !touchesMultipleImageEdges(candidateBox, width, height)
+    ) {
+      markerDetected = true;
+      markerBox = candidateBox;
+    }
+  }
+
+  // Detect localized dark/high-contrast defect region outside marker box
+  const darkThreshold = Math.max(25, meanLuma * 0.55);
   let dMinX = width, dMinY = height, dMaxX = -1, dMaxY = -1, defectCount = 0;
 
   for (let y = 0; y < height; y++) {
@@ -171,8 +265,7 @@ export function analyzeDefectImagePixels({ width, height, data }, markerType = '
       ) {
         continue;
       }
-      const luma = lumas[y * width + x];
-      if (luma < darkThreshold) {
+      if (lumas[y * width + x] < darkThreshold) {
         defectCount++;
         if (x < dMinX) dMinX = x;
         if (y < dMinY) dMinY = y;
@@ -182,44 +275,60 @@ export function analyzeDefectImagePixels({ width, height, data }, markerType = '
     }
   }
 
-  const defectAreaRatio = defectCount / totalPixels;
-  const defectDetected =
-    defectCount >= 50 &&
-    defectAreaRatio >= 0.005 &&
-    defectAreaRatio <= 0.65 &&
-    dMaxX > dMinX &&
-    dMaxY > dMinY;
+  let defectDetected = false;
+  let defectBox = null;
+  if (dMaxX > dMinX && dMaxY > dMinY) {
+    const dW = dMaxX - dMinX + 1;
+    const dH = dMaxY - dMinY + 1;
+    const dBoxAreaRatio = (dW * dH) / totalPixels;
+    const defectAreaRatio = defectCount / totalPixels;
+    const candidateDefect = { x: dMinX, y: dMinY, width: dW, height: dH };
 
-  const defectBox = defectDetected
-    ? { x: dMinX, y: dMinY, width: dMaxX - dMinX + 1, height: dMaxY - dMinY + 1 }
-    : null;
+    if (
+      defectCount >= 50 &&
+      defectAreaRatio >= 0.005 &&
+      defectAreaRatio <= 0.35 &&
+      dBoxAreaRatio <= 0.45 &&
+      !touchesMultipleImageEdges(candidateDefect, width, height)
+    ) {
+      defectDetected = true;
+      defectBox = candidateDefect;
+    }
+  }
+
+  const defectLengthPx = defectBox ? Math.max(defectBox.width, defectBox.height) : null;
+  const defectWidthPx = defectBox ? Math.min(defectBox.width, defectBox.height) : null;
+  const markerPixelSpan = markerBox ? Math.max(markerBox.width, markerBox.height) : null;
 
   if (!markerDetected || !defectDetected) {
     return {
       markerDetected,
       defectDetected,
+      imageSuitable: true,
       analysisWidth: width,
       analysisHeight: height,
       markerBox,
       defectBox,
-      markerPixelSpan: markerBox ? Math.max(markerBox.width, markerBox.height) : null,
-      defectLengthPx: defectBox ? Math.max(defectBox.width, defectBox.height) : null,
-      defectWidthPx: defectBox ? Math.min(defectBox.width, defectBox.height) : null,
-      ...computeCalibratedMeasurement({ markerType: 'NONE' }),
-      limitationNote: !markerDetected
-        ? 'No clear calibration reference marker detected automatically. Select a marker and enter pixel spans or confirm manually.'
-        : 'Reference marker detected, but defect boundary contrast was insufficient. Please enter or adjust defect dimensions manually.'
+      markerPixelSpan,
+      defectLengthPx,
+      defectWidthPx,
+      ...computeCalibratedMeasurement({
+        markerType: 'NONE',
+        defectLengthPx,
+        defectWidthPx
+      }),
+      limitationNote: !defectDetected
+        ? 'No localized defect boundary could be confirmed without full-frame ambiguity. Mark boundaries manually or submit with pixel/visual review.'
+        : hasSelectedMarker
+          ? 'Selected reference marker could not be verified as a solid coplanar object. Only pixel estimates are shown.'
+          : 'No reference marker selected. Showing image-space pixel estimates only.'
     };
   }
-
-  const markerPixelSpan = Math.max(markerBox.width, markerBox.height);
-  const defectLengthPx = Math.max(defectBox.width, defectBox.height);
-  const defectWidthPx = Math.min(defectBox.width, defectBox.height);
-  const effectiveMarker = markerType && markerType !== 'NONE' ? markerType : 'A4_SHEET';
 
   return {
     markerDetected: true,
     defectDetected: true,
+    imageSuitable: true,
     analysisWidth: width,
     analysisHeight: height,
     markerBox,
@@ -228,7 +337,7 @@ export function analyzeDefectImagePixels({ width, height, data }, markerType = '
     defectLengthPx,
     defectWidthPx,
     ...computeCalibratedMeasurement({
-      markerType: effectiveMarker,
+      markerType,
       customMarkerCm,
       markerPixelSpan,
       defectLengthPx,
@@ -241,7 +350,7 @@ export function analyzeDefectImagePixels({ width, height, data }, markerType = '
 /**
  * Loads an image URL/Blob URL onto an offscreen canvas and runs pixel analysis.
  */
-export function runCanvasAutoMeasurement(imageUrl, markerType = 'A4_SHEET', customMarkerCm = null) {
+export function runCanvasAutoMeasurement(imageUrl, markerType = 'NONE', customMarkerCm = null) {
   return new Promise((resolve, reject) => {
     if (typeof Image === 'undefined' || typeof document === 'undefined') {
       reject(new Error('Canvas image analysis is only available in browser environments.'));

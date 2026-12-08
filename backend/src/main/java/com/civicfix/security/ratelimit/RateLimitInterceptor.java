@@ -94,7 +94,8 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     }
 
     private boolean isUploadPath(String path) {
-        return path.matches("^/api/complaints/[^/]+/(photos|evidence)$");
+        return path.matches("^/api/complaints/[^/]+/(photos|evidence)$")
+                || "/api/ai/vision/analyze".equals(path);
     }
 
     private String resolveUserOrIpKey(HttpServletRequest request) {

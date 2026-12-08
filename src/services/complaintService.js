@@ -1,5 +1,5 @@
 import { COMPLAINT_STATUS } from '../constants/statusConstants.js';
-import { apiClient, getApiBaseUrl } from './apiClient.js';
+import { apiClient, apiRequest, getApiBaseUrl } from './apiClient.js';
 
 export const resolveMediaUrl = (url) => {
   if (!url || typeof url !== 'string') return url;
@@ -754,6 +754,33 @@ export const complaintService = {
    */
   calibratePotholeAnalysis: async (id, calibrationPayload) => {
     const response = await apiClient.complaints.calibratePotholeAnalysis(id, calibrationPayload);
+    return response?.data || response;
+  },
+
+  /**
+   * Stage 2.8: Smart Vision pre-submission analysis (Local YOLO11n + Optional Consented Gemini)
+   */
+  analyzeSmartVision: async ({
+    file,
+    externalConsent = false,
+    title = '',
+    description = '',
+    pixelsPerCm = null,
+    calibrationMethod = ''
+  }) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('externalConsent', String(Boolean(externalConsent)));
+    if (title) formData.append('title', title);
+    if (description) formData.append('description', description);
+    if (pixelsPerCm && Number.isFinite(Number(pixelsPerCm)) && Number(pixelsPerCm) > 0) {
+      formData.append('pixelsPerCm', String(pixelsPerCm));
+      if (calibrationMethod) formData.append('calibrationMethod', calibrationMethod);
+    }
+    const response = await apiRequest('/ai/vision/analyze', {
+      method: 'POST',
+      body: formData
+    });
     return response?.data || response;
   }
 };

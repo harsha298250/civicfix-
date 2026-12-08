@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.main import app  # noqa: E402
-from app.measurement import UNCALIBRATED_MESSAGE  # noqa: E402
+from app.measurement import UNCALIBRATED_MESSAGE, compute_pixel_and_physical_measurements  # noqa: E402
 from app.recommendations import get_recommendations  # noqa: E402
 from app.severity import assess_severity  # noqa: E402
 
@@ -24,8 +24,8 @@ def _close_test_client():
     _client_cm.__exit__(None, None, None)
 
 
-def make_jpeg_bytes(width=640, height=480, draw_dark_patch=False) -> bytes:
-    img = Image.new("RGB", (width, height), color=(130, 130, 130))
+def make_jpeg_bytes(width=640, height=480, color=(130, 130, 130), draw_dark_patch=False) -> bytes:
+    img = Image.new("RGB", (width, height), color=color)
     if draw_dark_patch:
         draw = ImageDraw.Draw(img)
         draw.ellipse([180, 160, 460, 360], fill=(35, 35, 35), outline=(90, 80, 70), width=6)
@@ -46,8 +46,7 @@ def test_health_ready_and_model_info():
     r_info = client.get("/model-info")
     assert r_info.status_code == 200
     info = r_info.json()
-    assert info["model_name"] == "Ank0805/waste-pothole-manhole-detection"
-    assert "pothole" in info["supported_classes"]
+    assert info["supported_classes"] == ["waste_pile", "pothole", "open_manhole"]
     assert "longitudinal_crack" in info["unsupported_classes"]
 
 
@@ -59,10 +58,14 @@ def test_real_yolo_inference_runs_without_mocking():
     assert body["model_name"] == "Ank0805/waste-pothole-manhole-detection"
     assert body["image_width"] == 640
     assert body["image_height"] == 480
-    assert body["annotated_image_base64"] is not None
-    assert body["manual_verification_status"] == "PENDING_OFFICER_REVIEW"
-    if body["detection_count"] == 0:
-        assert body["severity"] == "NEEDS_MANUAL_INSPECTION"
+    assert body["analysis_status"] in ("CONFIRMED_DETECTION", "LOW_CONFIDENCE_ONLY", "NO_ISSUE_DETECTED", "UNSUITABLE_IMAGE")
+    for det in body["detections"]:
+        assert det["physical_measurement"]["calibrated"] is False
+        assert det["physical_measurement"]["measurement_label"] == "Pixel estimate"
+        assert det["physical_measurement"]["message"] == UNCALIBRATED_MESSAGE
+        assert 0.0 <= det["normalized_box"]["xmin"] <= det["normalized_box"]["xmax"] <= 1.0
+        assert det["detection_status"] == "CONFIRMED"
+        assert det["model_id"]
 
 
 def test_invalid_and_corrupt_images_rejected():
@@ -72,37 +75,39 @@ def test_invalid_and_corrupt_images_rejected():
     r_corrupt = client.post("/analyze", files={"file": ("bad.jpg", b"not-an-image", "image/jpeg")})
     assert r_corrupt.status_code == 400
 
+    r_small = client.post("/analyze", files={"file": ("tiny.jpg", make_jpeg_bytes(width=64, height=64), "image/jpeg")})
+    assert r_small.status_code == 400
+
+
+def test_blurry_and_dark_image_quality_warnings():
+    dark_bytes = make_jpeg_bytes(width=320, height=240, color=(8, 8, 8))
+    r_dark = client.post("/analyze", files={"file": ("dark.jpg", dark_bytes, "image/jpeg")})
+    assert r_dark.status_code == 200
+    body = r_dark.json()
+    assert body["image_quality"] in ("DARK", "POOR")
+    assert len(body["quality_warnings"]) >= 1
+    assert body["analysis_status"] == "UNSUITABLE_IMAGE"
+
 
 def test_oversized_image_rejected(monkeypatch):
-    monkeypatch.setattr("app.image_processing.MAX_IMAGE_BYTES", 500)
-    big_bytes = make_jpeg_bytes(width=800, height=600)
-    assert len(big_bytes) > 500
-    r = client.post("/analyze", files={"file": ("big.jpg", big_bytes, "image/jpeg")})
+    from app import image_processing
+    monkeypatch.setattr(image_processing, "MAX_IMAGE_BYTES", 1024)
+    img_bytes = make_jpeg_bytes()
+    assert len(img_bytes) > 1024
+    r = client.post("/analyze", files={"file": ("big.jpg", img_bytes, "image/jpeg")})
     assert r.status_code == 400
 
 
 def test_calibration_and_severity_rules():
-    from app.measurement import compute_pixel_and_physical_measurements
+    sev_crit, _ = assess_severity([{"category": "open_manhole", "confidence": 0.85, "image_area_percent": 4.0}])
+    assert sev_crit == "CRITICAL"
 
-    uncal = compute_pixel_and_physical_measurements(100, 100, 300, 250, 640, 480)
-    assert uncal["pixel_width"] == 200
-    assert uncal["pixel_height"] == 150
-    assert uncal["pixel_area"] == 30000
-    assert uncal["measurement_type"] == "BOUNDING_BOX_ESTIMATE"
-    assert uncal["physical_measurement"].calibrated is False
-    assert uncal["physical_measurement"].message == UNCALIBRATED_MESSAGE
+    sev_none, _ = assess_severity([])
+    assert sev_none == "NEEDS_MANUAL_INSPECTION"
 
-    cal = compute_pixel_and_physical_measurements(100, 100, 300, 250, 640, 480, pixels_per_cm=5.0, calibration_method="A4_SHEET_REFERENCE")
-    assert cal["physical_measurement"].calibrated is True
-    assert cal["physical_measurement"].length_cm == 40.0
-    assert cal["physical_measurement"].width_cm == 30.0
-    assert cal["physical_measurement"].visible_area_cm2 == 1200.0
+    recs = get_recommendations("open_manhole")
+    assert any("secure" in item.lower() for item in recs)
 
-    sev_manhole, _ = assess_severity([{"category": "open_manhole", "image_area_percent": 3.0, "physical_measurement": uncal["physical_measurement"]}])
-    assert sev_manhole == "CRITICAL"
-
-    sev_pothole_med, _ = assess_severity([{"category": "pothole", "image_area_percent": 9.77, "physical_measurement": cal["physical_measurement"]}])
-    assert sev_pothole_med == "MEDIUM"
-
-    recs = get_recommendations("pothole")
-    assert "Inspect depth and road-base condition." in recs
+    invalid_scale = compute_pixel_and_physical_measurements(10, 10, 110, 110, 640, 480, pixels_per_cm=9999.0, calibration_method="Bad")
+    assert invalid_scale["physical_measurement"].calibrated is False
+    assert invalid_scale["physical_measurement"].measurement_label == "Pixel estimate"

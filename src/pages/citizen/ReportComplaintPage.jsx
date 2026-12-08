@@ -12,6 +12,7 @@ import { geolocationService } from '../../services/geolocationService';
 import VoiceInputButton from '../../components/common/VoiceInputButton';
 import { suggestCategoryFromText, analyzeComplaintText, mapBackendCategoryToFrontendId } from '../../utils/triageUtils';
 import { CALIBRATION_MARKERS, computeCalibratedMeasurement, runCanvasAutoMeasurement } from '../../utils/defectMeasurement';
+import SmartVisionPanel from '../../components/citizen/SmartVisionPanel';
 
 export const ReportComplaintPage = () => {
   const navigate = useNavigate();
@@ -63,6 +64,9 @@ export const ReportComplaintPage = () => {
   const [autoMeasuring, setAutoMeasuring] = useState(false);
   const [autoMeasureNote, setAutoMeasureNote] = useState('');
   const [autoOverlay, setAutoOverlay] = useState(null);
+  const [smartVisionAnalyzing, setSmartVisionAnalyzing] = useState(false);
+  const [smartVisionResult, setSmartVisionResult] = useState(null);
+  const [smartVisionError, setSmartVisionError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -954,9 +958,7 @@ export const ReportComplaintPage = () => {
                             setAutoMeasuring(true);
                             setAutoMeasureNote('');
                             try {
-                              const targetMarker = formData.calibrationReferenceType !== 'NONE'
-                                ? formData.calibrationReferenceType
-                                : 'A4_SHEET';
+                              const targetMarker = formData.calibrationReferenceType || 'NONE';
                               const res = await runCanvasAutoMeasurement(
                                 firstPhoto.url,
                                 targetMarker,
@@ -1231,36 +1233,73 @@ export const ReportComplaintPage = () => {
                     </p>
                   </div>
 
-                  {/* Optional Vision Photo Analysis Layer (Only shown when server feature is enabled) */}
-                  {features.visionEnabled && (
-                    <div className="space-y-3 pt-2" data-testid="vision-feature-block">
-                      {formData.photos.some((p) => p?.type === 'image/webp' || (p?.name && p.name.toLowerCase().endsWith('.webp'))) && (
-                        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 text-xs flex items-center gap-2" data-testid="webp-warning-banner">
-                          <span className="material-symbols-outlined text-[18px] text-amber-600 shrink-0">warning</span>
-                          <span>{t('reportComplaint.webpPhotoNotice') || 'WebP photos are not analyzed. Use JPEG or PNG for photo analysis.'}</span>
-                        </div>
-                      )}
-
-                      <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/30 space-y-2" data-testid="vision-consent-section">
-                        <label className="flex items-start gap-3 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            data-testid="vision-consent-checkbox"
-                            checked={formData.visionConsent}
-                            onChange={(e) => setFormData((prev) => ({ ...prev, visionConsent: e.target.checked }))}
-                            className="mt-1 h-4 w-4 rounded border-outline text-primary-container focus:ring-primary"
-                          />
-                          <div className="text-xs text-on-surface leading-relaxed">
-                            <span className="font-semibold block text-on-surface mb-0.5">
-                              Photo Analysis (Optional)
-                            </span>
-                            <span className="text-on-surface-variant">
-                              {t('reportComplaint.visionConsentCheckbox', { provider: features.visionProviderName || 'External AI' })}
-                            </span>
-                          </div>
-                        </label>
-                      </div>
-                    </div>
+                  {/* CivicFix Smart Vision Analysis (Local YOLO11n + Optional Consented External Gemini) */}
+                  {formData.photos.length > 0 && (
+                    <SmartVisionPanel
+                      photoPreviewUrl={formData.photos[0]?.url}
+                      photoName={formData.photos[0]?.name}
+                      visionEnabled={features.visionEnabled}
+                      visionProviderName={features.visionProviderName}
+                      externalConsent={formData.visionConsent}
+                      onToggleExternalConsent={(checked) => {
+                        setFormData((prev) => ({ ...prev, visionConsent: checked }));
+                      }}
+                      analyzing={smartVisionAnalyzing}
+                      analysisResult={smartVisionResult}
+                      analysisError={smartVisionError}
+                      onRunAnalysis={async () => {
+                        const firstPhoto = formData.photos[0];
+                        if (!firstPhoto?.file || smartVisionAnalyzing) return;
+                        setSmartVisionAnalyzing(true);
+                        setSmartVisionError('');
+                        try {
+                          const scalePxPerCm =
+                            calibratedEstimate.calibrated && Number(formData.markerPixelSpan) > 0 && Number(calibratedEstimate.knownMarkerCm) > 0
+                              ? Number(formData.markerPixelSpan) / Number(calibratedEstimate.knownMarkerCm)
+                              : null;
+                          const result = await complaintService.analyzeSmartVision({
+                            file: firstPhoto.file,
+                            externalConsent: Boolean(formData.visionConsent),
+                            title: formData.title,
+                            description: formData.description,
+                            pixelsPerCm: scalePxPerCm,
+                            calibrationMethod: calibratedEstimate.calibrated ? calibratedEstimate.method : ''
+                          });
+                          setSmartVisionResult(result);
+                        } catch (err) {
+                          setSmartVisionError(err?.message || 'Smart Vision analysis is temporarily unavailable.');
+                        } finally {
+                          setSmartVisionAnalyzing(false);
+                        }
+                      }}
+                      onConfirmSuggestion={(suggestedCat, suggestedDesc) => {
+                        const mappedId = mapBackendCategoryToFrontendId(suggestedCat);
+                        setFormData((prev) => ({
+                          ...prev,
+                          categoryId: mappedId || prev.categoryId,
+                          description: !prev.description && suggestedDesc ? suggestedDesc : prev.description
+                        }));
+                        showToast('Smart Vision suggestion applied. Please review before submitting.', 'success');
+                      }}
+                      onChangeCategory={() => {
+                        setCurrentStep(1);
+                      }}
+                      onEditDescription={(suggestedDesc) => {
+                        if (suggestedDesc) {
+                          setFormData((prev) => ({
+                            ...prev,
+                            description: prev.description ? prev.description : suggestedDesc
+                          }));
+                        }
+                        setCurrentStep(1);
+                      }}
+                      onRemovePhoto={() => {
+                        setFormData((prev) => ({ ...prev, photos: prev.photos.slice(1) }));
+                        setSmartVisionResult(null);
+                        setSmartVisionError('');
+                        setAutoOverlay(null);
+                      }}
+                    />
                   )}
                 </div>
               )}

@@ -9,8 +9,16 @@ class BoundingBox(BaseModel):
     ymax: float
 
 
+class NormalizedBox(BaseModel):
+    xmin: float
+    ymin: float
+    xmax: float
+    ymax: float
+
+
 class PhysicalMeasurement(BaseModel):
     calibrated: bool = False
+    measurement_label: str = "Pixel estimate"
     length_cm: Optional[float] = None
     width_cm: Optional[float] = None
     visible_area_cm2: Optional[float] = None
@@ -25,7 +33,10 @@ class DetectionItem(BaseModel):
     detection_id: str
     category: str
     confidence: float
+    detection_status: str = "CONFIRMED"
+    model_id: str = "Ank0805/waste-pothole-manhole-detection@yolo11n-1.0"
     bounding_box: BoundingBox
+    normalized_box: NormalizedBox
     pixel_width: int
     pixel_height: int
     pixel_area: int
@@ -41,6 +52,9 @@ class AnalyzeResponse(BaseModel):
     analysis_timestamp: str
     image_width: int
     image_height: int
+    image_quality: str = "GOOD"
+    quality_warnings: List[str] = Field(default_factory=list)
+    analysis_status: str = "NO_ISSUE_DETECTED"
     detection_count: int
     primary_category: Optional[str] = None
     top_confidence: Optional[float] = None
@@ -48,6 +62,7 @@ class AnalyzeResponse(BaseModel):
     severity_explanation: str
     recommended_actions: List[str] = Field(default_factory=list)
     detections: List[DetectionItem] = Field(default_factory=list)
+    low_confidence_detections: List[DetectionItem] = Field(default_factory=list)
     unsupported_categories_note: str
     limitations: List[str] = Field(default_factory=list)
     manual_verification_status: str = "PENDING_OFFICER_REVIEW"

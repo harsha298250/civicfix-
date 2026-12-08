@@ -1,8 +1,11 @@
 import base64
 import io
 from typing import List, Tuple
-from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageStat
 from .config import ALLOWED_FORMATS, MAX_IMAGE_BYTES
+
+MIN_IMAGE_WIDTH = 120
+MIN_IMAGE_HEIGHT = 120
 
 
 class ImageValidationError(ValueError):
@@ -21,11 +24,51 @@ def validate_and_sanitize_image(raw_bytes: bytes) -> Tuple[Image.Image, int, int
                 raise ImageValidationError(f"Unsupported image format: {img.format}. Allowed: JPEG, PNG, WEBP.")
             img.load()
             clean = ImageOps.exif_transpose(img).convert("RGB")
+            if clean.width < MIN_IMAGE_WIDTH or clean.height < MIN_IMAGE_HEIGHT:
+                raise ImageValidationError(
+                    f"Image resolution ({clean.width}x{clean.height}) is too small. "
+                    f"Minimum required size is {MIN_IMAGE_WIDTH}x{MIN_IMAGE_HEIGHT} pixels."
+                )
             return clean, clean.width, clean.height
     except ImageValidationError:
         raise
     except Exception as exc:
         raise ImageValidationError(f"Corrupt or unreadable image file: {exc}") from exc
+
+
+def assess_image_quality(image: Image.Image) -> Tuple[str, List[str]]:
+    """
+    Deterministic quality assessment using luminance and edge-response variance.
+    Flags dark, overexposed, or blurry photos without blocking submission.
+    """
+    gray = image.convert("L")
+    luma_stat = ImageStat.Stat(gray)
+    mean_luma = float(luma_stat.mean[0])
+
+    # Downscale to max 320px edge for consistent sharpness check
+    probe = gray.copy()
+    probe.thumbnail((320, 320))
+    edges = probe.filter(ImageFilter.FIND_EDGES)
+    edge_stddev = float(ImageStat.Stat(edges).stddev[0])
+
+    warnings: List[str] = []
+    if mean_luma < 38.0:
+        warnings.append("Image is very dark; retake in brighter lighting for reliable defect detection.")
+    elif mean_luma > 238.0:
+        warnings.append("Image appears overexposed; glare may hide surface details.")
+
+    if edge_stddev < 7.5:
+        warnings.append("Image appears blurry or low-contrast; hold the camera steady and focus on the defect.")
+
+    if len(warnings) >= 2:
+        return "POOR", warnings
+    if any("dark" in w.lower() for w in warnings):
+        return "DARK", warnings
+    if any("overexposed" in w.lower() for w in warnings):
+        return "OVEREXPOSED", warnings
+    if any("blurry" in w.lower() for w in warnings):
+        return "BLURRY", warnings
+    return "GOOD", []
 
 
 def render_annotated_image_base64(image: Image.Image, detections: List[dict]) -> str:

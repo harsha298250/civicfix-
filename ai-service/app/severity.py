@@ -19,7 +19,7 @@ def assess_severity(detections: List[dict]) -> Tuple[str, str]:
     calibrated_areas = [
         d["physical_measurement"].visible_area_cm2
         for d in detections
-        if d["physical_measurement"].calibrated and d["physical_measurement"].visible_area_cm2 is not None
+        if d.get("physical_measurement") and d["physical_measurement"].calibrated and d["physical_measurement"].visible_area_cm2 is not None
     ]
     max_area_cm2 = max(calibrated_areas) if calibrated_areas else None
 
