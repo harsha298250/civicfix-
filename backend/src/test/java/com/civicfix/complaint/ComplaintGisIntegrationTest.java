@@ -99,9 +99,9 @@ class ComplaintGisIntegrationTest {
                 .andExpect(jsonPath("$.data[0].priority").value("MEDIUM"))
                 .andExpect(jsonPath("$.data[0].ward").value("Ward 08"))
                 .andExpect(jsonPath("$.data[0].createdAt").exists())
-                // Verify coordinates are rounded to at most 3 decimal places (~110m privacy resolution)
-                .andExpect(jsonPath("$.data[0].latitude").value(13.083))
-                .andExpect(jsonPath("$.data[0].longitude").value(80.271))
+                // Verify coordinates are rounded to 4 decimal places (~11m civic precision) while preserving reporter privacy
+                .andExpect(jsonPath("$.data[0].latitude").value(13.0827))
+                .andExpect(jsonPath("$.data[0].longitude").value(80.2707))
                 // Strictly verify identifying fields DO NOT EXIST in public response
                 .andExpect(jsonPath("$.data[0].title").doesNotExist())
                 .andExpect(jsonPath("$.data[0].referenceId").doesNotExist())
