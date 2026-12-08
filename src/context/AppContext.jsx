@@ -32,28 +32,92 @@ export const AppProvider = ({ children }) => {
     last: true
   });
   const isRefreshingNotifs = useRef(false);
+  const isMountedRef = useRef(true);
+  const complaintsInFlightRef = useRef(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
+    setTimeout(() => {
+      if (isMountedRef.current) setToast(null);
+    }, 4000);
   };
 
   const refreshComplaints = async () => {
-    setLoading(true);
-    setComplaintsError(null);
-    try {
-      const data = await complaintService.getAll();
-      setComplaints(data);
-    } catch (e) {
-      console.error('Failed to load complaints', e);
-      setComplaintsError(e.message || 'Cannot reach the server.');
-      setComplaints([]);
-    } finally {
-      setLoading(false);
+    if (complaintsInFlightRef.current) {
+      return complaintsInFlightRef.current;
     }
+
+    const executeFetch = async () => {
+      if (isMountedRef.current) {
+        setLoading(true);
+        setComplaintsError(null);
+      }
+
+      const maxRetries = 2;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const data = await complaintService.getAll({ size: 200 });
+          const safeList = Array.isArray(data) ? data.filter(Boolean) : [];
+          if (isMountedRef.current) {
+            setComplaints(safeList);
+            setComplaintsError(null);
+          }
+          return safeList;
+        } catch (e) {
+          const status = e?.status;
+          // Never retry permanent auth/client errors (400/401/403/404)
+          if (status === 401) {
+            if (isMountedRef.current) {
+              authService.setCurrentUser(null);
+              setCurrentUser(null);
+              setComplaints([]);
+              setComplaintsError(e.message || 'Session expired. Please sign in again.');
+            }
+            return [];
+          }
+          if (status === 403 || status === 400 || status === 404) {
+            if (isMountedRef.current) {
+              setComplaints([]);
+              setComplaintsError(e.message || 'Access denied or unavailable.');
+            }
+            return [];
+          }
+
+          if (attempt < maxRetries) {
+            await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+            continue;
+          }
+
+          console.error('Failed to load complaints', e);
+          if (isMountedRef.current) {
+            setComplaintsError(e.message || 'Cannot reach the server.');
+            setComplaints([]);
+          }
+          return [];
+        }
+      }
+      return [];
+    };
+
+    const promise = executeFetch().finally(() => {
+      complaintsInFlightRef.current = null;
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
+    });
+
+    complaintsInFlightRef.current = promise;
+    return promise;
   };
 
   const refreshNotifications = async (params = {}) => {
@@ -85,7 +149,7 @@ export const AppProvider = ({ children }) => {
     try {
       const count = await notificationService.getUnreadCount();
       setUnreadCount(count);
-    } catch (e) {}
+    } catch (e) { }
   };
 
   useEffect(() => {
@@ -128,12 +192,12 @@ export const AppProvider = ({ children }) => {
                 try {
                   const liveUser = await authService.checkSession();
                   if (liveUser && active) setCurrentUser(liveUser);
-                } catch (e) {}
+                } catch (e) { }
               }
             }
           });
         })
-        .catch(() => {});
+        .catch(() => { });
     };
 
     const existingUser = authService.getCurrentUser();

@@ -581,7 +581,7 @@ export const TamilNaduOverviewMap = ({
       />
 
       {/* GIS Controls: Boundaries, Clusters, and District Jump */}
-      <div className="absolute top-3 left-3 right-3 sm:right-auto bg-white dark:bg-[#111a2b] text-on-surface px-2.5 py-1.5 rounded-xl border border-outline-variant/40 z-10 shadow-md flex items-center gap-2 text-xs overflow-x-auto whitespace-nowrap">
+      <div className="absolute top-3 left-3 right-3 max-w-[calc(100%-1.5rem)] bg-white dark:bg-[#111a2b] text-on-surface px-2.5 py-1.5 rounded-xl border border-outline-variant/40 z-10 shadow-md flex items-center gap-2 text-xs overflow-x-auto whitespace-nowrap">
         <span className="font-semibold text-on-surface flex items-center gap-1">
           <span className="material-symbols-outlined text-[16px] text-teal-600">layers</span>
           <span>Boundaries:</span>
@@ -654,12 +654,12 @@ export const TamilNaduOverviewMap = ({
         <span className="text-slate-300">|</span>
 
         {/* District Jump Dropdown */}
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1 max-w-full">
           <select
             value={selectedDistrict}
             aria-label="Focus map on Tamil Nadu district"
             onChange={(e) => handleSelectDistrict(e.target.value)}
-            className="min-h-[32px] px-2 py-1 rounded text-[11px] bg-surface-container-low text-on-surface font-medium border border-outline-variant/40 focus:outline-none"
+            className="min-h-[32px] max-w-[170px] px-2 py-1 rounded text-[11px] bg-surface-container-low text-on-surface font-medium border border-outline-variant/40 focus:outline-none"
             title="Focus map on Tamil Nadu district"
           >
             <option value="">Jump to District (38)...</option>

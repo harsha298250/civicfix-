@@ -6,7 +6,8 @@ import { StatusBadge } from '../../components/common/StatusBadge';
 import { PriorityBadge } from '../../components/common/PriorityBadge';
 import { COMPLAINT_STATUS, CATEGORIES } from '../../constants/statusConstants';
 import { TAMIL_NADU_DISTRICTS } from '../../constants/tamilNaduDistricts';
-import { complaintService } from '../../services/complaintService';
+import { complaintService, hasValidCoordinates } from '../../services/complaintService';
+import { ErrorBoundary } from '../../components/common/ErrorBoundary';
 import { translateCategory } from '../../utils/i18nHelpers';
 
 const TamilNaduOverviewMap = lazy(() =>
@@ -48,29 +49,34 @@ export const CitizenDashboard = () => {
   }, [mapStatus, mapCategory]);
 
   useEffect(() => {
-    refreshComplaints();
+    if (!loading && complaints.length === 0 && !complaintsError) {
+      refreshComplaints();
+    }
   }, []);
 
   useEffect(() => {
     loadPublicMapFeed();
   }, [loadPublicMapFeed]);
 
-  const activeMapSource = mapScope === 'MY' ? myComplaints : mapComplaints;
+  // Strictly isolated to the authenticated citizen resident (declared before map source to avoid TDZ)
+  const safeComplaints = Array.isArray(complaints) ? complaints : [];
+  const myComplaints = getCitizenComplaints
+    ? getCitizenComplaints(currentUser)
+    : safeComplaints.filter(c => c && (c.citizen?.id === currentUser?.id || (currentUser?.email && c.citizen?.email?.toLowerCase() === currentUser?.email.toLowerCase())));
+
+  const safeMapComplaints = Array.isArray(mapComplaints) ? mapComplaints : [];
+  const activeMapSource = mapScope === 'MY' ? myComplaints : safeMapComplaints;
   const filteredMapComplaints = activeMapSource.filter((c) => {
+    if (!c) return false;
     const matchesCategory = mapCategory === 'ALL' || c.category === mapCategory || c.categoryId === mapCategory;
     const matchesStatus = mapStatus === 'ALL' || c.status === mapStatus;
     const matchesDistrict =
       mapDistrict === 'ALL' ||
-      (c.ward && c.ward.toLowerCase().includes(mapDistrict.toLowerCase())) ||
-      (c.location?.address && c.location.address.toLowerCase().includes(mapDistrict.toLowerCase())) ||
-      (c.location?.ward && c.location.ward.toLowerCase().includes(mapDistrict.toLowerCase()));
+      (c.ward && String(c.ward).toLowerCase().includes(mapDistrict.toLowerCase())) ||
+      (c.location?.address && String(c.location.address).toLowerCase().includes(mapDistrict.toLowerCase())) ||
+      (c.location?.ward && String(c.location.ward).toLowerCase().includes(mapDistrict.toLowerCase()));
     return matchesCategory && matchesStatus && matchesDistrict;
   });
-
-  // Strictly isolated to the authenticated citizen resident
-  const myComplaints = getCitizenComplaints
-    ? getCitizenComplaints(currentUser)
-    : complaints.filter(c => c.citizen?.id === currentUser?.id || (currentUser?.email && c.citizen?.email?.toLowerCase() === currentUser?.email.toLowerCase()));
 
   const totalCount = myComplaints.length;
   const inProgressCount = myComplaints.filter(c => c.status === COMPLAINT_STATUS.IN_PROGRESS).length;
@@ -83,16 +89,18 @@ export const CitizenDashboard = () => {
   const displayResolved = complaintsError ? '—' : loading ? '...' : resolvedCount;
 
   const filteredComplaints = myComplaints.filter(c => {
+    if (!c) return false;
     const matchesFilter =
       activeFilter === 'ALL' ? true :
       activeFilter === 'IN_PROGRESS' ? c.status === COMPLAINT_STATUS.IN_PROGRESS :
       activeFilter === 'RESOLUTION_SUBMITTED' ? c.status === COMPLAINT_STATUS.RESOLUTION_SUBMITTED :
       activeFilter === 'RESOLVED' ? c.status === COMPLAINT_STATUS.RESOLVED : true;
 
-    const matchesSearch =
-      c.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.location?.address?.toLowerCase().includes(searchTerm.toLowerCase());
+    const q = String(searchTerm || '').toLowerCase();
+    const matchesSearch = !q ||
+      String(c.title || '').toLowerCase().includes(q) ||
+      String(c.id || '').toLowerCase().includes(q) ||
+      String(c.location?.address || '').toLowerCase().includes(q);
 
     return matchesFilter && matchesSearch;
   });
@@ -265,7 +273,7 @@ export const CitizenDashboard = () => {
             </div>
 
             {/* Filter Tabs */}
-            <div className="flex items-center gap-1 bg-surface-container-low p-1 rounded-xl text-xs overflow-x-auto no-scrollbar">
+            <div className="flex flex-wrap items-center gap-1 bg-surface-container-low p-1 rounded-xl text-xs">
               {[
                 { id: 'ALL', label: t('citizenDashboard.allReports') },
                 { id: 'IN_PROGRESS', label: t('citizenDashboard.tabInProgress') },
@@ -304,6 +312,7 @@ export const CitizenDashboard = () => {
           </div>
 
           {/* Complaints Table/Cards */}
+          <ErrorBoundary scoped title={t('citizenDashboard.registeredComplaints')} onReset={refreshComplaints}>
           <div className="space-y-3">
             {complaintsError ? (
               <div className="text-center py-12 bg-surface-container-low rounded-xl p-6 space-y-3 border border-red-200">
@@ -339,24 +348,24 @@ export const CitizenDashboard = () => {
             ) : (
               filteredComplaints.map(item => (
                 <div
-                  key={item.id}
+                  key={item.id || Math.random()}
                   className="p-4 rounded-xl border border-outline-variant/40 hover:border-primary-container/40 bg-surface-container-lowest hover:bg-surface-container-low/30 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
                 >
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-code text-xs font-bold text-on-surface bg-surface-container px-2 py-0.5 rounded">
-                        #{item.id}
+                        #{item.id || '—'}
                       </span>
                       <StatusBadge status={item.status} size="sm" />
                       <PriorityBadge priority={item.priority} />
                       <span className="text-[11px] text-tertiary flex items-center gap-1">
                         <span className="material-symbols-outlined text-[13px]">calendar_today</span>
-                        <span>{new Date(item.createdAt).toLocaleDateString()}</span>
+                        <span>{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '—'}</span>
                       </span>
                     </div>
 
                     <h3 className="font-title text-sm font-bold text-on-surface group-hover:text-primary transition-colors truncate">
-                      {item.title}
+                      {item.title || t('citizenDashboard.untitledIssue', 'Civic Issue')}
                     </h3>
 
                     <div className="flex items-center gap-2 text-xs text-on-surface-variant truncate">
@@ -397,6 +406,7 @@ export const CitizenDashboard = () => {
               ))
             )}
           </div>
+          </ErrorBoundary>
         </div>
 
         {/* Right Column: Community & Triage Feed (4 cols) */}
@@ -447,6 +457,7 @@ export const CitizenDashboard = () => {
       </section>
 
       {/* Citizen Civic Issue Map Section (Sanitized Public/Citizen Policy Feed) */}
+      <ErrorBoundary scoped title={t('citizenMap.breadcrumbTitle', 'Civic Issue Map')} onReset={loadPublicMapFeed}>
       <section className="bg-surface-container-lowest rounded-2xl p-5 sm:p-6 shadow-sm border border-outline-variant/30 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
@@ -564,7 +575,7 @@ export const CitizenDashboard = () => {
               ) : (
                 filteredMapComplaints.slice(0, 25).map((item) => {
                   const isSelected = selectedMapComplaint?.id === item.id;
-                  const hasCoords = Boolean(item.location?.coordinates?.lat && item.location?.coordinates?.lng);
+                  const hasCoords = hasValidCoordinates(item.location?.coordinates);
                   return (
                     <button
                       type="button"
@@ -612,6 +623,7 @@ export const CitizenDashboard = () => {
           </div>
         )}
       </section>
+      </ErrorBoundary>
     </div>
   );
 };

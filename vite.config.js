@@ -67,6 +67,10 @@ export default defineConfig({
     }),
   ],
   build: {
+    modulePreload: {
+      resolveDependencies: (_filename, deps) =>
+        deps.filter((dep) => !dep.includes('vendor-firebase') && !dep.includes('vendor-leaflet')),
+    },
     rollupOptions: {
       output: {
         manualChunks: {

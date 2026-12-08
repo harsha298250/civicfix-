@@ -16,8 +16,8 @@ const DemoRoleSwitcher = lazy(() => import('./components/common/DemoRoleSwitcher
 const OfflineScreen = lazy(() => import('./components/common/OfflineScreen'));
 const ReloadPrompt = lazy(() => import('./components/common/ReloadPrompt'));
 
-// Public Pages (Route Code-Split)
-const LandingPage = lazy(() => import('./pages/public/LandingPage').then(m => ({ default: m.LandingPage })));
+// Public Pages (LandingPage eager for optimal LCP; other routes code-split)
+import { LandingPage } from './pages/public/LandingPage';
 const LoginPage = lazy(() => import('./pages/public/LoginPage').then(m => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import('./pages/public/RegisterPage').then(m => ({ default: m.RegisterPage })));
 const ForgotPasswordPage = lazy(() => import('./pages/public/ForgotPasswordPage').then(m => ({ default: m.ForgotPasswordPage })));

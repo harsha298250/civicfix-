@@ -221,6 +221,7 @@
   },
   "citizenDashboard": {
     "welcome": "Welcome back, {{name}}",
+    "untitledIssue": "Civic Issue",
     "subtitle": "Track your civic reports, inspect resolution milestones, and register urban infrastructure issues.",
     "activeComplaints": "Active Tickets",
     "activeComplaintsSubtitle": "Currently in municipal triage or active repair",

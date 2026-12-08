@@ -248,7 +248,7 @@ export const complaintService = {
       const response = await apiClient.complaints.list(params);
       const data = response?.data || response;
       const content = Array.isArray(data) ? data : (data?.content || []);
-      return content.map(mapBackendComplaintToFrontend);
+      return content.map(mapBackendComplaintToFrontend).filter(Boolean);
     } catch (err) {
       if (err.status === 401 || err.status === 403) throw err;
       throw new Error(err.message || 'Cannot reach the server. Failed to load complaints.');
@@ -336,10 +336,10 @@ export const complaintService = {
   // Backed by PostgreSQL Spring Boot backend with ownership isolation
   getByCitizen: async (citizenId, citizenEmail, params = {}) => {
     try {
-      const response = await apiClient.complaints.list(params);
+      const response = await apiClient.complaints.list({ size: 200, ...params });
       const data = response?.data || response;
       const content = Array.isArray(data) ? data : (data?.content || []);
-      return content.map(mapBackendComplaintToFrontend);
+      return content.map(mapBackendComplaintToFrontend).filter(Boolean);
     } catch (apiError) {
       if (apiError.status === 401 || apiError.status === 403) {
         throw apiError;

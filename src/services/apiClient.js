@@ -28,8 +28,6 @@ export const API_BASE_URL = getApiBaseUrl();
 /**
  * Extracts a cookie value by name from document.cookie
  */
-import { auth } from './firebaseConfig.js';
-
 let cachedCsrfToken = null;
 
 export const getCookie = (name) => {
@@ -65,10 +63,11 @@ export async function apiRequest(endpoint, options = {}, isRetry = false) {
     ...(options.headers || {})
   };
 
-  // Attach Firebase Bearer token if available
-  if (!headers['Authorization'] && auth && auth.currentUser) {
+  // Attach Firebase Bearer token if Firebase Auth has already been initialized with an active user
+  const firebaseAuth = typeof window !== 'undefined' ? window.__civicfixFirebaseAuth : null;
+  if (!headers['Authorization'] && firebaseAuth && firebaseAuth.currentUser) {
     try {
-      const idToken = await auth.currentUser.getIdToken();
+      const idToken = await firebaseAuth.currentUser.getIdToken();
       if (idToken) {
         headers['Authorization'] = `Bearer ${idToken}`;
       }

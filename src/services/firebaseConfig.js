@@ -40,6 +40,9 @@ try {
   if (isFirebaseConfigured()) {
     app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
     auth = getAuth(app);
+    if (typeof window !== 'undefined') {
+      window.__civicfixFirebaseAuth = auth;
+    }
   }
 } catch (err) {
   // Graceful initialization failure in test or unconfigured environments

@@ -41,9 +41,9 @@ export const CitizenLayout = () => {
 
       {/* Top Citizen Header Bar */}
       <header className="sticky top-0 z-40 bg-surface-container-lowest/95 backdrop-blur-xl shadow-sm border-b border-outline-variant/30">
-        <div className="h-16 w-full max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
+        <div className="h-16 w-full max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 min-w-0">
           {/* Logo & Grid Status */}
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-3 min-w-0 shrink-0">
             <Link to="/citizen/dashboard" className="flex items-center gap-2.5">
               <div className="relative flex items-center justify-center w-8 h-8 rounded-lg bg-primary-container text-on-primary shadow-sm">
                 <span className="material-symbols-outlined text-[20px]">location_on</span>
@@ -61,7 +61,7 @@ export const CitizenLayout = () => {
               </div>
             </Link>
 
-            <div className="hidden lg:flex items-center gap-2 bg-surface-container-low py-1 px-3 rounded-full text-xs text-tertiary">
+            <div className="hidden 2xl:flex items-center gap-2 bg-surface-container-low py-1 px-3 rounded-full text-xs text-tertiary shrink-0">
               <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
               <span>Municipal Grid: Online</span>
               <span>•</span>
@@ -70,7 +70,7 @@ export const CitizenLayout = () => {
           </div>
 
           {/* Center Navigation Links */}
-          <nav className="hidden md:flex items-center gap-1 bg-surface-container-low/70 p-1 rounded-xl">
+          <nav className="hidden xl:flex items-center gap-1 bg-surface-container-low/70 p-1 rounded-xl shrink-0">
             {navLinks.map((item) => {
               const isActive = location.pathname === item.path;
               return (
@@ -105,11 +105,11 @@ export const CitizenLayout = () => {
 
             <Link
               to="/citizen/complaints/new"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary-container text-white hover:bg-primary font-label-md text-label-md transition-all shadow-sm active:scale-98"
+              aria-label={t('nav.reportComplaint')}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg bg-primary-container text-white hover:bg-primary font-label-md text-label-md transition-all shadow-sm active:scale-98 shrink-0"
             >
               <span className="material-symbols-outlined text-[18px]">add_circle</span>
-              <span className="hidden sm:inline">{t('nav.reportComplaint')}</span>
-              <span className="sm:hidden">{t('common.submit')}</span>
+              <span className="hidden md:inline">{t('nav.reportComplaint')}</span>
             </Link>
 
             {/* Profile Dropdown */}

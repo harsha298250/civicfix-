@@ -401,7 +401,7 @@ export const CivicNavigationPanel = ({ complaints = [], onRouteChange, onSelectC
               >
                 <div>{r.label}</div>
                 <div className="text-[10px] text-tertiary">
-                  {r.distanceKm} km · ~{r.durationMinutes} min
+                  {r.distanceKm} km · ~{r.durationMin ?? r.durationMinutes ?? '—'} min
                 </div>
               </button>
             ))}
@@ -412,7 +412,7 @@ export const CivicNavigationPanel = ({ complaints = [], onRouteChange, onSelectC
               Reported Civic Issues Within 250m of Route ({routeIssues.length})
             </p>
             {routeIssues.length === 0 ? (
-              <p className="text-tertiary text-[11px]">No reported civic issues detected within 250m of this route.</p>
+              <p className="text-tertiary text-[11px]">No coordinate-verified civic issues detected within 250m of this route.</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-44 overflow-y-auto">
                 {routeIssues.map((item) => (

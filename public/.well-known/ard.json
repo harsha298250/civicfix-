@@ -1,0 +1,40 @@
+{
+  "version": "1.0",
+  "name": "CivicFix",
+  "description": "Community Issue Reporting & Resolution Platform with GIS Mapping and Citizen-Verified Resolution",
+  "entries": [
+    {
+      "identifier": "urn:air:civicfix.org:public-map",
+      "displayName": "Sanitized Public Civic Issue Map",
+      "description": "Explore privacy-protected community civic issues and OSRM route hazard proximity across Tamil Nadu.",
+      "url": "https://civicfix-frontend-qkgw.onrender.com/map",
+      "type": "text/html",
+      "representativeQueries": [
+        "civic issues map tamil nadu",
+        "reported potholes and streetlight issues near route"
+      ]
+    },
+    {
+      "identifier": "urn:air:civicfix.org:public-map-api",
+      "displayName": "Public Map Feed API",
+      "description": "Returns k-anonymity sanitized public civic issue markers.",
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/complaints/public/map",
+      "type": "application/json",
+      "representativeQueries": [
+        "civicfix public map complaints json",
+        "sanitized civic issue coordinates api"
+      ]
+    },
+    {
+      "identifier": "urn:air:civicfix.org:gis-search-api",
+      "displayName": "Tamil Nadu GIS Geocoding Search API",
+      "description": "Searches Tamil Nadu and India locations via the CivicFix Nominatim proxy.",
+      "url": "https://civicfix-backend-wx6m.onrender.com/api/gis/search",
+      "type": "application/json",
+      "representativeQueries": [
+        "search chennai tamil nadu location coordinates",
+        "civicfix gis geocoding search"
+      ]
+    }
+  ]
+}

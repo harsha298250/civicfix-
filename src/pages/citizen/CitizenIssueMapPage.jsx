@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { useApp } from '../../context/AppContext';
 import { useTranslation } from '../../context/LanguageContext';
 import { translateCategory, translateErrorMessage } from '../../utils/i18nHelpers';
-import { complaintService } from '../../services/complaintService';
+import { complaintService, hasValidCoordinates } from '../../services/complaintService';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { PriorityBadge } from '../../components/common/PriorityBadge';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
@@ -12,7 +13,9 @@ import { CATEGORIES } from '../../constants/statusConstants';
 import { TAMIL_NADU_DISTRICTS } from '../../constants/tamilNaduDistricts';
 
 export const CitizenIssueMapPage = () => {
+  const { currentUser, getCitizenComplaints, complaints: appComplaints, refreshComplaints } = useApp() || {};
   const { t } = useTranslation();
+  const [mapScope, setMapScope] = useState('MY');
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -32,11 +35,32 @@ export const CitizenIssueMapPage = () => {
     if (activeStatus !== 'ALL') params.status = activeStatus;
     if (activeCategory !== 'ALL') params.category = activeCategory;
 
+    if (mapScope === 'MY') {
+      const fetchPromise = typeof refreshComplaints === 'function'
+        ? refreshComplaints()
+        : complaintService.getByCitizen(currentUser?.id, currentUser?.email, params);
+
+      Promise.resolve(fetchPromise)
+        .then((data) => {
+          const list = Array.isArray(data) ? data : [];
+          setComplaints(list);
+          setSelectedComplaint((prev) => (prev ? list.find(c => c.id === prev.id) || list[0] || null : list[0] || null));
+        })
+        .catch((err) => {
+          setError(err?.message || 'Failed to load your complaints map.');
+        })
+        .finally(() => {
+          setLoading(false);
+        });
+      return;
+    }
+
     complaintService.getPublicMapComplaints(params)
       .then((data) => {
-        setComplaints(data);
-        if (data.length > 0) {
-          setSelectedComplaint((prev) => prev ? (data.find(c => c.id === prev.id) || data[0]) : data[0]);
+        const list = Array.isArray(data) ? data : [];
+        setComplaints(list);
+        if (list.length > 0) {
+          setSelectedComplaint((prev) => prev ? (list.find(c => c.id === prev.id) || list[0]) : list[0]);
         } else {
           setSelectedComplaint(null);
         }
@@ -47,18 +71,28 @@ export const CitizenIssueMapPage = () => {
       .finally(() => {
         setLoading(false);
       });
-  }, [activeStatus, activeCategory]);
+  }, [activeStatus, activeCategory, mapScope, currentUser?.id, currentUser?.email]);
 
   useEffect(() => {
     fetchComplaints();
   }, [fetchComplaints]);
 
+  const myPersonalComplaints = typeof getCitizenComplaints === 'function'
+    ? getCitizenComplaints(currentUser)
+    : (Array.isArray(appComplaints) ? appComplaints : []);
+  const activeSource = mapScope === 'MY'
+    ? (myPersonalComplaints.length > 0 ? myPersonalComplaints : complaints)
+    : complaints;
+
   // Filter complaints based on search and public criteria
-  const filtered = complaints.filter((c) => {
+  const filtered = activeSource.filter((c) => {
+    if (!c) return false;
     const q = searchQuery.toLowerCase();
-    const matchesSearch =
+    const matchesSearch = !q ||
+      (c.title && c.title.toLowerCase().includes(q)) ||
       (c.category && c.category.toLowerCase().includes(q)) ||
       (c.ward && c.ward.toLowerCase().includes(q)) ||
+      (c.location?.address && c.location.address.toLowerCase().includes(q)) ||
       (c.id && String(c.id).toLowerCase().includes(q));
 
     const matchesCategory = activeCategory === 'ALL' || c.category === activeCategory || c.categoryId === activeCategory;
@@ -73,7 +107,7 @@ export const CitizenIssueMapPage = () => {
 
   // Filter valid geographic coordinates
   const validCoordinatesCount = filtered.filter(
-    (c) => c.location?.coordinates?.lat && c.location?.coordinates?.lng
+    (c) => hasValidCoordinates(c.location?.coordinates)
   ).length;
 
   return (
@@ -116,6 +150,28 @@ export const CitizenIssueMapPage = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Scope Switcher: Personal vs Sanitized Community Feed */}
+            <div className="flex items-center p-1 rounded-xl bg-surface-container-low text-xs">
+              <button
+                type="button"
+                onClick={() => setMapScope('MY')}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                  mapScope === 'MY' ? 'bg-surface-container-lowest text-primary shadow-sm' : 'text-tertiary'
+                }`}
+              >
+                My Complaints ({myPersonalComplaints.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapScope('PUBLIC')}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                  mapScope === 'PUBLIC' ? 'bg-surface-container-lowest text-primary shadow-sm' : 'text-tertiary'
+                }`}
+              >
+                Community Feed
+              </button>
+            </div>
+
             {/* View Mode Switcher */}
             <div className="flex items-center p-1 rounded-xl bg-surface-container-low text-xs">
               <button
@@ -276,7 +332,7 @@ export const CitizenIssueMapPage = () => {
               ) : filtered.length > 0 ? (
                 filtered.map((c) => {
                   const isSelected = selectedComplaint?.id === c.id;
-                  const hasCoordinates = c.location?.coordinates?.lat && c.location?.coordinates?.lng;
+                  const hasCoordinates = hasValidCoordinates(c.location?.coordinates);
 
                   return (
                     <div
@@ -305,7 +361,7 @@ export const CitizenIssueMapPage = () => {
                       {!hasCoordinates && (
                         <div className="text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded mt-1.5 font-medium flex items-center gap-1">
                           <span className="material-symbols-outlined text-[12px]">warning</span>
-                          <span>{t('citizenMap.noGps')}</span>
+                          <span>{c.locationSuppressed ? 'Coordinates suppressed (Privacy protected)' : t('citizenMap.noGps')}</span>
                         </div>
                       )}
                     </div>
@@ -351,6 +407,7 @@ export const CitizenIssueMapPage = () => {
               selectedComplaintId={selectedComplaint?.id}
               onSelectComplaint={(c) => setSelectedComplaint(c)}
               routeGeometry={activeRouteGeometry}
+              getDetailUrl={(c) => mapScope === 'MY' ? `/citizen/complaints/${c.id}` : '/map'}
               height="100%"
             />
           )}
