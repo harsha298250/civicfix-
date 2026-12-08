@@ -112,6 +112,15 @@ public interface ComplaintRepository extends JpaRepository<Complaint, UUID>, Jpa
             @Param("ward") String ward,
             Pageable pageable);
 
+    // Public sanitized map feed (all publicly eligible non-deleted complaints across all citizens & wards, including missing-coordinate records)
+    @Query("SELECT c FROM Complaint c ORDER BY c.createdAt DESC")
+    List<Complaint> findAllForPublicMap(Pageable pageable);
+
+    @Query("SELECT c FROM Complaint c WHERE c.status = :status ORDER BY c.createdAt DESC")
+    List<Complaint> findAllForPublicMapByStatus(
+            @Param("status") ComplaintStatus status,
+            Pageable pageable);
+
     // Public sanitized map feed (only complaints with valid coordinates)
     @Query("SELECT c FROM Complaint c WHERE " +
            "c.latitude IS NOT NULL AND c.longitude IS NOT NULL " +

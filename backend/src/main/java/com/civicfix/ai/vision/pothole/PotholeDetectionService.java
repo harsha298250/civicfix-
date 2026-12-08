@@ -164,7 +164,13 @@ public class PotholeDetectionService {
 
         PotholeInferenceResult inferenceResult;
         if (imageBytes != null && imageBytes.length > 0) {
-            if (visionProperties != null && visionProperties.isEnabled() && visionProperties.getGoogleApiKey() != null && !visionProperties.getGoogleApiKey().isBlank()) {
+            if (visionProperties != null && visionProperties.getLocalServiceUrl() != null && !visionProperties.getLocalServiceUrl().isBlank()) {
+                inferenceResult = callLocalAiService(imageBytes, imgWidth, imgHeight);
+                if ("ANALYSIS_FAILED".equals(inferenceResult.getStatus()) && visionProperties.isEnabled()
+                        && visionProperties.getGoogleApiKey() != null && !visionProperties.getGoogleApiKey().isBlank()) {
+                    inferenceResult = callGeminiPotholeDetection(imageBytes);
+                }
+            } else if (visionProperties != null && visionProperties.isEnabled() && visionProperties.getGoogleApiKey() != null && !visionProperties.getGoogleApiKey().isBlank()) {
                 inferenceResult = callGeminiPotholeDetection(imageBytes);
             } else {
                 inferenceResult = PotholeInferenceResult.unavailable("Computer vision pothole detection is unavailable (provider is disabled or unconfigured).");
@@ -528,6 +534,62 @@ public class PotholeDetectionService {
             }
         }
         return "image/jpeg";
+    }
+
+    private PotholeInferenceResult callLocalAiService(byte[] imageBytes, int imgWidth, int imgHeight) {
+        try {
+            String baseUrl = visionProperties.getLocalServiceUrl().trim().replaceAll("/+$", "");
+            String boundary = "----CivicFixBoundary" + UUID.randomUUID().toString().replace("-", "");
+            byte[] header = ("--" + boundary + "\r\n"
+                    + "Content-Disposition: form-data; name=\"file\"; filename=\"evidence.jpg\"\r\n"
+                    + "Content-Type: image/jpeg\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] footer = ("\r\n--" + boundary + "--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] multipartBody = new byte[header.length + imageBytes.length + footer.length];
+            System.arraycopy(header, 0, multipartBody, 0, header.length);
+            System.arraycopy(imageBytes, 0, multipartBody, header.length, imageBytes.length);
+            System.arraycopy(footer, 0, multipartBody, header.length + imageBytes.length, footer.length);
+
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                    .uri(URI.create(baseUrl + "/analyze"))
+                    .timeout(Duration.ofMillis(Math.max(5000, visionProperties.getTimeoutMs())))
+                    .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(multipartBody));
+
+            if (visionProperties.getLocalServiceSecret() != null && !visionProperties.getLocalServiceSecret().isBlank()) {
+                reqBuilder.header("X-AI-Service-Secret", visionProperties.getLocalServiceSecret().trim());
+            }
+
+            HttpResponse<String> response = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                log.warn("Local AI service returned HTTP {}", response.statusCode());
+                return PotholeInferenceResult.failed("Local AI service returned HTTP " + response.statusCode());
+            }
+
+            JsonNode root = MAPPER.readTree(response.body());
+            String modelName = root.path("model_name").asText("Ank0805/waste-pothole-manhole-detection");
+            JsonNode detections = root.path("detections");
+            if (!detections.isArray() || detections.isEmpty()) {
+                return PotholeInferenceResult.noPotholeDetected(modelName);
+            }
+
+            List<PotholeBox> boxes = new ArrayList<>();
+            int safeW = Math.max(1, imgWidth);
+            int safeH = Math.max(1, imgHeight);
+            for (JsonNode det : detections) {
+                JsonNode bb = det.path("bounding_box");
+                PotholeBox box = new PotholeBox();
+                box.setXmin(bb.path("xmin").asDouble(0.0) / safeW);
+                box.setYmin(bb.path("ymin").asDouble(0.0) / safeH);
+                box.setXmax(bb.path("xmax").asDouble(0.0) / safeW);
+                box.setYmax(bb.path("ymax").asDouble(0.0) / safeH);
+                box.setConfidence(BigDecimal.valueOf(det.path("confidence").asDouble(0.0)).setScale(4, RoundingMode.HALF_UP));
+                boxes.add(box);
+            }
+            return PotholeInferenceResult.completed(modelName, boxes);
+        } catch (Exception e) {
+            log.warn("Failed to invoke local AI service: {}", e.getMessage());
+            return PotholeInferenceResult.failed("Local AI service invocation failed: " + e.getMessage());
+        }
     }
 
     public static class PotholeInferenceResult {

@@ -41,9 +41,9 @@ export const CitizenLayout = () => {
 
       {/* Top Citizen Header Bar */}
       <header className="sticky top-0 z-40 bg-surface-container-lowest/95 backdrop-blur-xl shadow-sm border-b border-outline-variant/30">
-        <div className="h-16 w-full max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 min-w-0">
+        <div className="h-16 w-full max-w-7xl mx-auto px-2.5 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-3 min-w-0">
           {/* Logo & Grid Status */}
-          <div className="flex items-center gap-3 min-w-0 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink">
             <Link to="/citizen/dashboard" className="flex items-center gap-2.5">
               <div className="relative flex items-center justify-center w-8 h-8 rounded-lg bg-primary-container text-on-primary shadow-sm">
                 <span className="material-symbols-outlined text-[20px]">location_on</span>
@@ -52,10 +52,10 @@ export const CitizenLayout = () => {
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="font-title text-title tracking-tight text-on-surface leading-tight font-bold">
+                <span className="font-title text-sm sm:text-title tracking-tight text-on-surface leading-tight font-bold">
                   CivicFix
                 </span>
-                <span className="font-label-sm text-label-sm text-tertiary uppercase tracking-wider text-[10px]">
+                <span className="hidden min-[360px]:inline font-label-sm text-label-sm text-tertiary uppercase tracking-wider text-[10px] whitespace-nowrap">
                   Citizen Portal
                 </span>
               </div>
@@ -100,13 +100,15 @@ export const CitizenLayout = () => {
             <div className="hidden sm:inline-flex">
               <InstallPwaButton />
             </div>
-            <ThemeToggle />
+            <div className="hidden min-[360px]:inline-flex">
+              <ThemeToggle />
+            </div>
             <LanguageToggle />
 
             <Link
               to="/citizen/complaints/new"
               aria-label={t('nav.reportComplaint')}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg bg-primary-container text-white hover:bg-primary font-label-md text-label-md transition-all shadow-sm active:scale-98 shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary-container text-white hover:bg-primary font-label-md text-label-md transition-all shadow-sm active:scale-98 shrink-0"
             >
               <span className="material-symbols-outlined text-[18px]">add_circle</span>
               <span className="hidden md:inline">{t('nav.reportComplaint')}</span>
@@ -116,7 +118,7 @@ export const CitizenLayout = () => {
             <div className="relative">
               <button
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
-                className="flex items-center gap-2 pl-2 bg-surface-container-low rounded-full pr-3 py-1 hover:bg-surface-container transition-colors"
+                className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-2 bg-surface-container-low rounded-full pr-2 sm:pr-3 py-1 hover:bg-surface-container transition-colors shrink-0"
               >
                 <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center text-white text-xs font-bold overflow-hidden shrink-0">
                   {currentUser?.profilePhotoUrl ? (

@@ -28,9 +28,9 @@ describe('Stage 2.6 — Citizen Dashboard, Map Visibility, Performance & ARD Reg
     assert.ok(src.includes('complaintService.getAll({ size: 200 })'));
   });
 
-  it('3. CitizenIssueMapPage supports MY personal complaints and PUBLIC k-anonymity community feed', () => {
+  it('3. CitizenIssueMapPage supports PUBLIC community default and MY personal complaints filter', () => {
     const src = fs.readFileSync(path.join(rootDir, 'src/pages/citizen/CitizenIssueMapPage.jsx'), 'utf8');
-    assert.ok(src.includes("useState('MY')"));
+    assert.ok(src.includes("useState('PUBLIC')"));
     assert.ok(src.includes('getCitizenComplaints'));
     assert.ok(src.includes('getPublicMapComplaints'));
     assert.ok(src.includes('Coordinates suppressed (Privacy protected)'));

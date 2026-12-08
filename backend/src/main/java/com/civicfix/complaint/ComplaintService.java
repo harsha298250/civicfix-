@@ -647,9 +647,9 @@ public class ComplaintService {
             }
         } else {
             if (status != null) {
-                complaints = complaintRepository.findPublicMapByStatus(status, pageable);
+                complaints = complaintRepository.findAllForPublicMapByStatus(status, pageable);
             } else {
-                complaints = complaintRepository.findAllWithCoordinates(pageable);
+                complaints = complaintRepository.findAllForPublicMap(pageable);
             }
         }
 
@@ -660,64 +660,13 @@ public class ComplaintService {
                     .collect(Collectors.toList());
         }
 
-        int threshold = this.publicMapMinimumGroupSize > 0 ? this.publicMapMinimumGroupSize : 5;
-
-        // Group complaints strictly by stable spatial boundaries (Ward or fixed 0.05-deg grid)
-        Map<String, List<Complaint>> groups = new LinkedHashMap<>();
-        for (Complaint c : complaints) {
-            String key = getSpatialAggregationKey(c);
-            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(c);
-        }
-
+        // Hide the reporter, not the civic issue:
+        // Return all publicly eligible complaints across all citizens & wards with their civic coordinates intact
+        // (or locationUnavailable=true when genuinely missing coordinates), never exposing citizen PII.
         List<PublicMapComplaintResponse> result = new ArrayList<>();
         int mapIndex = 1;
-
-        for (Map.Entry<String, List<Complaint>> entry : groups.entrySet()) {
-            String groupKey = entry.getKey();
-            List<Complaint> group = entry.getValue();
-            int groupSize = group.size();
-
-            if (groupSize < threshold) {
-                // Low-density group (< k complaints). Coordinates are strictly suppressed to protect resident privacy.
-                for (Complaint c : group) {
-                    result.add(PublicMapComplaintResponse.suppressed(
-                            c,
-                            mapIndex++,
-                            "Low complaint density (< " + threshold + " reports in area). Exact location suppressed for resident privacy."
-                    ));
-                }
-            } else {
-                // Eligible for safe display (>= k complaints).
-                // Centroid coordinates for the cluster prevent individual location deduction
-                BigDecimal sumLat = BigDecimal.ZERO;
-                BigDecimal sumLng = BigDecimal.ZERO;
-                int validCoords = 0;
-                for (Complaint c : group) {
-                    if (c.getLatitude() != null && c.getLongitude() != null) {
-                        sumLat = sumLat.add(c.getLatitude());
-                        sumLng = sumLng.add(c.getLongitude());
-                        validCoords++;
-                    }
-                }
-                BigDecimal centroidLat = validCoords > 0
-                        ? sumLat.divide(BigDecimal.valueOf(validCoords), 3, RoundingMode.HALF_UP)
-                        : null;
-                BigDecimal centroidLng = validCoords > 0
-                        ? sumLng.divide(BigDecimal.valueOf(validCoords), 3, RoundingMode.HALF_UP)
-                        : null;
-
-                for (Complaint c : group) {
-                    PublicMapComplaintResponse resp = PublicMapComplaintResponse.fromEntity(c, mapIndex++);
-                    resp.setCount(groupSize);
-                    resp.setAggregated(true);
-                    resp.setLocationSuppressed(false);
-                    if (centroidLat != null && centroidLng != null) {
-                        resp.setLatitude(centroidLat);
-                        resp.setLongitude(centroidLng);
-                    }
-                    result.add(resp);
-                }
-            }
+        for (Complaint c : complaints) {
+            result.add(PublicMapComplaintResponse.fromEntity(c, mapIndex++));
         }
         return result;
     }

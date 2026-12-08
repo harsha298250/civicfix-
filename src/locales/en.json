@@ -307,9 +307,9 @@
   "reportComplaint": {
     "pageTitle": "Report a Municipal Defect",
     "subtitle": "Submit civic infrastructure hazards for rapid municipal resolution and departmental crew dispatch.",
-    "step1Title": "Defect Category & Narrative",
-    "step2Title": "Photographic Evidence",
-    "step3Title": "GPS Location Pinning",
+    "step1Title": "Incident Details",
+    "step2Title": "Evidence & AI Analysis",
+    "step3Title": "Location",
     "step4Title": "Review & Submit",
     "step": "Step {{current}} of {{total}}",
     "issueTitleLabel": "Issue Title *",

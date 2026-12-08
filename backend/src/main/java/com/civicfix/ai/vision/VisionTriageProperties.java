@@ -26,6 +26,8 @@ public class VisionTriageProperties {
     private String xaiBaseUrl = "https://api.x.ai";
     private int userMinuteCapacity = 10;
     private Duration userMinuteDuration = Duration.ofMinutes(1);
+    private String localServiceUrl = "";
+    private String localServiceSecret = "";
 
     @PostConstruct
     public void validateOnStartup() {
@@ -133,5 +135,21 @@ public class VisionTriageProperties {
 
     public void setUserMinuteDuration(Duration userMinuteDuration) {
         this.userMinuteDuration = userMinuteDuration;
+    }
+
+    public String getLocalServiceUrl() {
+        return localServiceUrl;
+    }
+
+    public void setLocalServiceUrl(String localServiceUrl) {
+        this.localServiceUrl = localServiceUrl;
+    }
+
+    public String getLocalServiceSecret() {
+        return localServiceSecret;
+    }
+
+    public void setLocalServiceSecret(String localServiceSecret) {
+        this.localServiceSecret = localServiceSecret;
     }
 }

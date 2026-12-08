@@ -25,6 +25,7 @@ public class PublicMapComplaintResponse {
     private String ward;
     private OffsetDateTime createdAt;
     private Boolean locationSuppressed = false;
+    private Boolean locationUnavailable = false;
     private Boolean aggregated = false;
     private Integer count = 1;
     private String suppressionReason;
@@ -46,11 +47,14 @@ public class PublicMapComplaintResponse {
         resp.setLocationSuppressed(false);
         resp.setAggregated(false);
         resp.setCount(1);
-        if (c.getLatitude() != null) {
-            resp.setLatitude(c.getLatitude().setScale(3, RoundingMode.HALF_UP));
-        }
-        if (c.getLongitude() != null) {
-            resp.setLongitude(c.getLongitude().setScale(3, RoundingMode.HALF_UP));
+        if (c.getLatitude() != null && c.getLongitude() != null) {
+            resp.setLatitude(c.getLatitude().setScale(4, RoundingMode.HALF_UP));
+            resp.setLongitude(c.getLongitude().setScale(4, RoundingMode.HALF_UP));
+            resp.setLocationUnavailable(false);
+        } else {
+            resp.setLatitude(null);
+            resp.setLongitude(null);
+            resp.setLocationUnavailable(true);
         }
         return resp;
     }
@@ -170,6 +174,14 @@ public class PublicMapComplaintResponse {
 
     public void setLocationSuppressed(Boolean locationSuppressed) {
         this.locationSuppressed = locationSuppressed;
+    }
+
+    public Boolean getLocationUnavailable() {
+        return locationUnavailable;
+    }
+
+    public void setLocationUnavailable(Boolean locationUnavailable) {
+        this.locationUnavailable = locationUnavailable;
     }
 
     public Boolean getAggregated() {

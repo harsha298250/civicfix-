@@ -40,9 +40,11 @@ export const LoginPage = () => {
         })
         .catch(() => {
           if (!mounted) return;
-          setBackendStatus({ checked: true, online: false });
           if (allowRetry) {
+            // Keep neutral state during cold-start retry so Render wakeups do not flash false errors
             retryTimer = setTimeout(() => runHealthProbe(false), 6000);
+          } else {
+            setBackendStatus({ checked: true, online: false });
           }
         });
     };

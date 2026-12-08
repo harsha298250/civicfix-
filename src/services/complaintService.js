@@ -258,10 +258,10 @@ export const complaintService = {
   // Public GIS map feed: Returns sanitized complaint markers from the backend
   getPublicMapComplaints: async (params = {}) => {
     try {
-      const response = await apiClient.complaints.getPublicMap(params);
+      const response = await apiClient.complaints.getPublicMap({ limit: 500, ...params });
       const data = response?.data || response;
       const content = Array.isArray(data) ? data : (data?.content || []);
-      return content.map((item, idx) => {
+      return content.filter(Boolean).map((item, idx) => {
         let coords = null;
         if (hasValidCoordinates({ lat: item.latitude, lng: item.longitude })) {
           coords = {
@@ -284,6 +284,7 @@ export const complaintService = {
             coordinates: coords
           },
           locationSuppressed: Boolean(item.locationSuppressed),
+          locationUnavailable: Boolean(item.locationUnavailable) || !coords,
           aggregated: Boolean(item.aggregated),
           count: item.count || 1,
           suppressionReason: item.suppressionReason || null,

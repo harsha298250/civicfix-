@@ -194,6 +194,7 @@ export const TamilNaduOverviewMap = ({
   const [showHeatmap, setShowHeatmap] = useState(false);
   const [currentZoom, setCurrentZoom] = useState(7);
   const [selectedDistrict, setSelectedDistrict] = useState('');
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
 
   // Initialize Map
   useEffect(() => {
@@ -382,16 +383,25 @@ export const TamilNaduOverviewMap = ({
         const selected = validComplaints.find((c) => isComplaintMatch(c, selectedComplaintId));
         const lat = Number(selected?.location?.coordinates?.lat);
         const lng = Number(selected?.location?.coordinates?.lng);
-        if (!isNaN(lat) && !isNaN(lng)) {
-          map.flyTo([lat, lng], 14, { duration: 1.0 });
+        if (!isNaN(lat) && !isNaN(lng) && mapContainerRef.current && mapContainerRef.current.clientWidth > 0 && mapContainerRef.current.clientHeight > 0) {
+          try {
+            map.invalidateSize();
+            const sz = map.getSize();
+            if (sz && sz.x > 0 && sz.y > 0) {
+              map.flyTo([lat, lng], 14, { duration: 1.0 });
+            }
+          } catch (_) {
+            try { map.setView([lat, lng], 14); } catch (_) {}
+          }
           if (selectedMarker) {
             setTimeout(() => {
               selectedMarker.openPopup();
             }, 350);
           }
         }
-      } else if (bounds.length > 0) {
+      } else if (bounds.length > 0 && mapContainerRef.current && mapContainerRef.current.clientWidth > 0 && mapContainerRef.current.clientHeight > 0) {
         try {
+          map.invalidateSize();
           map.fitBounds(bounds, { padding: [50, 50], maxZoom: 13 });
         } catch (e) {
           // ignore bound edge cases
@@ -403,14 +413,14 @@ export const TamilNaduOverviewMap = ({
   const handleSelectDistrict = (districtName) => {
     setSelectedDistrict(districtName);
     const d = TAMIL_NADU_DISTRICTS.find((dist) => dist.name === districtName);
-    if (d && mapInstanceRef.current) {
+    if (d && mapInstanceRef.current && mapContainerRef.current && mapContainerRef.current.clientWidth > 0 && mapContainerRef.current.clientHeight > 0) {
       mapInstanceRef.current.flyTo([d.lat, d.lng], d.zoom, { duration: 1.2 });
     }
   };
 
   const handleResetToState = () => {
     setSelectedDistrict('');
-    if (mapInstanceRef.current) {
+    if (mapInstanceRef.current && mapContainerRef.current && mapContainerRef.current.clientWidth > 0 && mapContainerRef.current.clientHeight > 0) {
       mapInstanceRef.current.flyTo([TN_CENTER.lat, TN_CENTER.lng], TN_CENTER.zoom, { duration: 1.2 });
     }
   };
@@ -460,7 +470,9 @@ export const TamilNaduOverviewMap = ({
         .openPopup();
 
       searchMarkerRef.current = marker;
-      map.flyTo([lat, lng], 15, { duration: 1.2 });
+      if (mapContainerRef.current && mapContainerRef.current.clientWidth > 0 && mapContainerRef.current.clientHeight > 0) {
+        map.flyTo([lat, lng], 15, { duration: 1.2 });
+      }
     }
   }, [searchedLocation]);
 
@@ -506,9 +518,12 @@ export const TamilNaduOverviewMap = ({
         opacity: 0.85
       }).addTo(map);
       routeLayerRef.current = poly;
-      try {
-        map.fitBounds(poly.getBounds(), { padding: [45, 45] });
-      } catch (_) {}
+      if (mapContainerRef.current && mapContainerRef.current.clientWidth > 0 && mapContainerRef.current.clientHeight > 0) {
+        try {
+          map.invalidateSize();
+          map.fitBounds(poly.getBounds(), { padding: [45, 45] });
+        } catch (_) {}
+      }
     }
   }, [routeGeometry]);
   useEffect(() => {
@@ -580,8 +595,28 @@ export const TamilNaduOverviewMap = ({
         className="w-full h-full min-h-[480px] z-0 flex-1"
       />
 
+      {/* Mobile Collapsible Map Controls Button */}
+      <button
+        type="button"
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          setMobileControlsOpen((prev) => !prev);
+        }}
+        aria-expanded={mobileControlsOpen}
+        className="sm:hidden absolute top-3 left-3 z-[1000] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#111a2b] text-on-surface text-xs font-semibold border border-outline-variant/40 shadow-md"
+      >
+        <span className="material-symbols-outlined text-[16px] text-teal-600">tune</span>
+        <span>{mobileControlsOpen ? 'Hide Map Controls' : 'Map Controls'}</span>
+      </button>
+
       {/* GIS Controls: Boundaries, Clusters, and District Jump */}
-      <div className="absolute top-3 left-3 right-3 max-w-[calc(100%-1.5rem)] bg-white dark:bg-[#111a2b] text-on-surface px-2.5 py-1.5 rounded-xl border border-outline-variant/40 z-10 shadow-md flex items-center gap-2 text-xs overflow-x-auto whitespace-nowrap">
+      <div
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+        className={`${mobileControlsOpen ? 'flex top-12 flex-wrap z-[1000]' : 'hidden sm:flex top-3 z-10'} absolute left-3 right-3 max-w-[calc(100%-1.5rem)] bg-white dark:bg-[#111a2b] text-on-surface px-2.5 py-1.5 rounded-xl border border-outline-variant/40 shadow-md items-center gap-2 text-xs overflow-x-auto whitespace-nowrap`}
+      >
         <span className="font-semibold text-on-surface flex items-center gap-1">
           <span className="material-symbols-outlined text-[16px] text-teal-600">layers</span>
           <span>Boundaries:</span>

@@ -15,12 +15,13 @@ import { TAMIL_NADU_DISTRICTS } from '../../constants/tamilNaduDistricts';
 export const CitizenIssueMapPage = () => {
   const { currentUser, getCitizenComplaints, complaints: appComplaints, refreshComplaints } = useApp() || {};
   const { t } = useTranslation();
-  const [mapScope, setMapScope] = useState('MY');
+  const [mapScope, setMapScope] = useState('PUBLIC');
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedComplaint, setSelectedComplaint] = useState(null);
-  const [viewMode, setViewMode] = useState('split'); // 'split', 'map'
+  const [viewMode, setViewMode] = useState('split'); // 'split' (desktop), 'list' / 'map'
+  const [mobileView, setMobileView] = useState('list'); // 'list' | 'map' on < lg
   const [activeCategory, setActiveCategory] = useState('ALL');
   const [activeStatus, setActiveStatus] = useState('ALL');
   const [activeDistrict, setActiveDistrict] = useState('ALL');
@@ -150,8 +151,17 @@ export const CitizenIssueMapPage = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Scope Switcher: Personal vs Sanitized Community Feed */}
+            {/* Scope Switcher: Shared Community Map (Default) vs Personal My Complaints */}
             <div className="flex items-center p-1 rounded-xl bg-surface-container-low text-xs">
+              <button
+                type="button"
+                onClick={() => setMapScope('PUBLIC')}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                  mapScope === 'PUBLIC' ? 'bg-surface-container-lowest text-primary shadow-sm' : 'text-tertiary'
+                }`}
+              >
+                Community Map
+              </button>
               <button
                 type="button"
                 onClick={() => setMapScope('MY')}
@@ -160,15 +170,6 @@ export const CitizenIssueMapPage = () => {
                 }`}
               >
                 My Complaints ({myPersonalComplaints.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setMapScope('PUBLIC')}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
-                  mapScope === 'PUBLIC' ? 'bg-surface-container-lowest text-primary shadow-sm' : 'text-tertiary'
-                }`}
-              >
-                Community Feed
               </button>
             </div>
 
@@ -298,11 +299,35 @@ export const CitizenIssueMapPage = () => {
         />
       )}
 
+      {/* Mobile List / Map Switcher (< lg) */}
+      <div className="flex lg:hidden items-center p-1 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs">
+        <button
+          type="button"
+          onClick={() => setMobileView('list')}
+          className={`flex-1 py-2 px-3 rounded-lg font-semibold flex items-center justify-center gap-1.5 transition-all ${
+            mobileView === 'list' ? 'bg-surface-container-lowest text-primary shadow-sm' : 'text-tertiary'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[16px]">format_list_bulleted</span>
+          <span>Issues List ({filtered.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileView('map')}
+          className={`flex-1 py-2 px-3 rounded-lg font-semibold flex items-center justify-center gap-1.5 transition-all ${
+            mobileView === 'map' ? 'bg-surface-container-lowest text-primary shadow-sm' : 'text-tertiary'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[16px]">map</span>
+          <span>Map View ({validCoordinatesCount})</span>
+        </button>
+      </div>
+
       {/* Main Map + Inspection Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[650px]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:h-[650px]">
         {/* Split List (if not in map-only mode) (4 cols) */}
         {viewMode !== 'map' && (
-          <div className="lg:col-span-4 bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-outline-variant/30 flex flex-col h-full overflow-hidden">
+          <div className={`${mobileView === 'map' ? 'hidden lg:flex' : 'flex'} lg:col-span-4 bg-surface-container-lowest rounded-2xl p-4 shadow-sm border border-outline-variant/30 flex-col lg:h-full lg:overflow-hidden`}>
             <div className="flex items-center justify-between pb-2 border-b border-outline-variant/30">
               <span className="text-xs font-bold text-tertiary uppercase tracking-wider">
                 {t('citizenMap.publicIssuesList', { count: filtered.length })}
@@ -332,36 +357,70 @@ export const CitizenIssueMapPage = () => {
               ) : filtered.length > 0 ? (
                 filtered.map((c) => {
                   const isSelected = selectedComplaint?.id === c.id;
-                  const hasCoordinates = hasValidCoordinates(c.location?.coordinates);
+                  const hasCoordinates = !c.locationSuppressed && hasValidCoordinates(c.location?.coordinates);
+                  const dateStr = c.createdAt ? new Date(c.createdAt).toLocaleDateString() : null;
 
                   return (
                     <div
                       key={c.id}
-                      onClick={() => setSelectedComplaint(c)}
-                      className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        setSelectedComplaint(c);
+                        if (typeof window !== 'undefined' && window.innerWidth < 1024 && hasCoordinates) {
+                          setMobileView('map');
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedComplaint(c);
+                        }
+                      }}
+                      className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-2 ${
                         isSelected
                           ? 'border-primary bg-surface-container-low ring-1 ring-primary shadow-sm'
                           : 'border-outline-variant/40 bg-surface-container-lowest hover:bg-surface-container-low/40'
                       }`}
                     >
-                      <div className="flex items-center justify-between text-xs mb-1">
-                        <span className="font-mono font-bold text-on-surface">{t('citizenMap.issueNumber', { id: c.id })}</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-surface-container text-tertiary">
+                            {mapScope === 'MY' ? 'My Complaint' : 'Public Complaint'}
+                          </span>
+                          <span className="font-mono text-xs font-bold text-on-surface">#{c.id}</span>
+                        </div>
                         <PriorityBadge priority={c.priority} />
                       </div>
-                      <h4 className="font-title text-xs font-bold text-on-surface line-clamp-1">{translateCategory(c.category, t)}</h4>
-                      <p className="text-[11px] text-on-surface-variant flex items-center gap-1 mt-1 truncate">
-                        <span className="material-symbols-outlined text-[13px] text-tertiary">location_on</span>
-                        <span>{c.ward || t('citizenMap.defaultRegion')}</span>
+                      <h4 className="font-title text-sm font-bold text-on-surface leading-snug">
+                        {mapScope === 'MY' && c.title ? c.title : translateCategory(c.category, t)}
+                      </h4>
+                      <p className="text-xs text-on-surface-variant flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-[15px] text-tertiary shrink-0">
+                          {hasCoordinates ? 'location_on' : 'location_off'}
+                        </span>
+                        <span className="break-words">{c.ward || t('citizenMap.defaultRegion')}</span>
                       </p>
-                      <div className="flex items-center justify-between pt-2 mt-1 border-t border-outline-variant/20 text-[10px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant/20 text-[11px]">
                         <StatusBadge status={c.status} size="sm" showIcon={false} />
-                        <span className="text-tertiary font-medium">{c.ward || t('citizenMap.defaultRegion')}</span>
+                        {mapScope === 'MY' ? (
+                          <Link
+                            to={`/citizen/complaints/${c.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="font-semibold text-primary hover:underline inline-flex items-center gap-0.5"
+                          >
+                            <span>View Details</span>
+                            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+                          </Link>
+                        ) : dateStr ? (
+                          <span className="text-tertiary font-mono">{dateStr}</span>
+                        ) : null}
                       </div>
 
                       {!hasCoordinates && (
-                        <div className="text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded mt-1.5 font-medium flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[12px]">warning</span>
-                          <span>{c.locationSuppressed ? 'Coordinates suppressed (Privacy protected)' : t('citizenMap.noGps')}</span>
+                        <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg font-medium flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-[14px]">location_off</span>
+                          <span>{c.locationSuppressed ? 'Coordinates suppressed (Privacy protected)' : 'Location unavailable'}</span>
                         </div>
                       )}
                     </div>
@@ -381,8 +440,8 @@ export const CitizenIssueMapPage = () => {
         {/* Real Leaflet Map (8 or 12 cols) */}
         <div
           className={`${
-            viewMode === 'map' ? 'lg:col-span-12' : 'lg:col-span-8'
-          } rounded-2xl overflow-hidden shadow-sm border border-outline-variant/30 h-full min-h-[500px] flex flex-col flex-1`}
+            viewMode === 'map' ? 'lg:col-span-12 flex' : (mobileView === 'list' ? 'hidden lg:flex lg:col-span-8' : 'flex lg:col-span-8')
+          } rounded-2xl overflow-hidden shadow-sm border border-outline-variant/30 h-[520px] lg:h-full min-h-[480px] flex-col flex-1`}
         >
           {filtered.length === 0 ? (
             <div className="w-full h-full min-h-[480px] bg-slate-50 flex flex-col items-center justify-center p-6 text-center space-y-2">

@@ -579,62 +579,81 @@ export const ReportComplaintPage = () => {
           </div>
 
           {/* Stepper Navigation */}
-          <div className="bg-surface-container-lowest rounded-2xl p-3 sm:p-4 shadow-sm border border-outline-variant/30">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
-                { num: 1, label: t('reportComplaint.step1Title') },
-                { num: 2, label: t('reportComplaint.step2Title') },
-                { num: 3, label: t('reportComplaint.step3Title') },
-                { num: 4, label: t('reportComplaint.step4Title') }
-              ].map((s) => {
-                const isActive = currentStep === s.num;
-                const isPassed = currentStep > s.num;
-                return (
-                  <button
-                    key={s.num}
-                    type="button"
-                    onClick={() => {
-                      if (s.num < currentStep || validateStep(currentStep)) {
-                        setCurrentStep(s.num);
-                      }
-                    }}
-                    className={`flex items-center gap-2 p-2 rounded-xl text-left transition-all ${
-                      isActive
-                        ? 'bg-surface-container-low border border-primary-container/40'
-                        : isPassed
-                        ? 'opacity-80'
-                        : 'opacity-50'
-                    }`}
-                  >
-                    <div
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                        isActive
-                          ? 'bg-primary-container text-white shadow-sm'
-                          : isPassed
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-surface-container text-tertiary'
-                      }`}
-                    >
-                      {isPassed ? (
-                        <span className="material-symbols-outlined text-[14px]">check</span>
-                      ) : (
-                        s.num
-                      )}
-                    </div>
-                    <div className="min-w-0 hidden sm:block">
-                      <p className="text-[10px] uppercase font-bold text-tertiary">Step {s.num}</p>
-                      <p className="text-xs font-semibold text-on-surface truncate">{s.label}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {(() => {
+            const steps = [
+              { num: 1, label: t('reportComplaint.step1Title') },
+              { num: 2, label: t('reportComplaint.step2Title') },
+              { num: 3, label: t('reportComplaint.step3Title') },
+              { num: 4, label: t('reportComplaint.step4Title') }
+            ];
+            const activeStepObj = steps.find((s) => s.num === currentStep) || steps[0];
+            return (
+              <div className="bg-surface-container-lowest rounded-2xl p-3 sm:p-4 shadow-sm border border-outline-variant/30 space-y-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-primary-container">
+                    Step {currentStep} of 4: <span className="text-on-surface">{activeStepObj.label}</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-tertiary shrink-0">{currentStep * 25}%</span>
+                </div>
+                <div className="w-full h-1.5 bg-surface-container rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-primary-container transition-all duration-300 rounded-full"
+                    style={{ width: `${currentStep * 25}%` }}
+                  />
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                  {steps.map((s) => {
+                    const isActive = currentStep === s.num;
+                    const isPassed = currentStep > s.num;
+                    return (
+                      <button
+                        key={s.num}
+                        type="button"
+                        aria-current={isActive ? 'step' : undefined}
+                        onClick={() => {
+                          if (s.num < currentStep || validateStep(currentStep)) {
+                            setCurrentStep(s.num);
+                          }
+                        }}
+                        className={`flex items-center gap-2 p-2 rounded-xl text-left transition-all min-w-0 ${
+                          isActive
+                            ? 'bg-primary/10 border border-primary-container/50 shadow-xs'
+                            : isPassed
+                            ? 'bg-emerald-50/70 border border-emerald-200/70 text-emerald-900'
+                            : 'bg-surface-container-low/60 border border-outline-variant/20 opacity-80'
+                        }`}
+                      >
+                        <div
+                          className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                            isActive
+                              ? 'bg-primary-container text-white shadow-sm'
+                              : isPassed
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-surface-container text-tertiary'
+                          }`}
+                        >
+                          {isPassed ? (
+                            <span className="material-symbols-outlined text-[14px]">check</span>
+                          ) : (
+                            s.num
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[10px] uppercase font-bold text-tertiary leading-tight">Step {s.num}</p>
+                          <p className="text-[11px] sm:text-xs font-semibold text-on-surface leading-snug line-clamp-2">{s.label}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Form Workspace Grid: Left Form (7 cols) + Right Rule Live Triage (5 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Main Form (7 cols) */}
-            <div className="lg:col-span-7 bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-outline-variant/30 space-y-6">
+            <div className="lg:col-span-7 bg-surface-container-lowest rounded-2xl p-4 sm:p-6 shadow-sm border border-outline-variant/30 space-y-6">
               {/* STEP 1: Details */}
               {currentStep === 1 && (
                 <div className="space-y-5 animate-fade-in">
