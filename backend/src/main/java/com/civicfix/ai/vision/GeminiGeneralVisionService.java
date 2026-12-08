@@ -81,10 +81,14 @@ public class GeminiGeneralVisionService {
             return result;
         }
 
-        if (properties == null || !properties.isEnabled()
-                || properties.getGoogleApiKey() == null || properties.getGoogleApiKey().isBlank()) {
-            result.setStatus("UNAVAILABLE");
-            result.setErrorMessage("External Gemini vision provider is not enabled or configured on the server.");
+        if (properties == null || !properties.isEnabled()) {
+            result.setStatus("DISABLED_ON_SERVER");
+            result.setErrorMessage("External Gemini vision is disabled on the server (AI_VISION_ENABLED=false). Local CivicFix AI remains active.");
+            return result;
+        }
+        if (properties.getGoogleApiKey() == null || properties.getGoogleApiKey().isBlank()) {
+            result.setStatus("MISSING_CREDENTIALS");
+            result.setErrorMessage("Google Gemini API key is not configured on the server. Local CivicFix AI remains active.");
             return result;
         }
 
@@ -121,8 +125,8 @@ public class GeminiGeneralVisionService {
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
-                result.setStatus("UNAVAILABLE");
-                result.setErrorMessage("External Gemini service returned HTTP " + response.statusCode() + ".");
+                result.setStatus("API_ERROR");
+                result.setErrorMessage("External Gemini API returned HTTP " + response.statusCode() + "; local analysis is preserved.");
                 return result;
             }
 

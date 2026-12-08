@@ -924,7 +924,32 @@ export const ReportComplaintPage = () => {
 
                   <ImageUploadManager
                     photos={formData.photos}
-                    onChange={(newPhotos) => setFormData({ ...formData, photos: newPhotos })}
+                    onChange={(newPhotos) => {
+                      const prevFirstId = formData.photos[0]?.id || formData.photos[0]?.url;
+                      const nextFirstId = newPhotos[0]?.id || newPhotos[0]?.url;
+                      const primaryChanged = prevFirstId !== nextFirstId;
+                      setFormData((prev) => ({
+                        ...prev,
+                        photos: newPhotos,
+                        ...(primaryChanged
+                          ? {
+                              calibrationReferenceType: 'NONE',
+                              customMarkerCm: '',
+                              markerPixelSpan: '',
+                              defectLengthPx: '',
+                              defectWidthPx: '',
+                              aiEstimatedLengthCm: '',
+                              aiEstimatedWidthCm: ''
+                            }
+                          : {})
+                      }));
+                      if (primaryChanged) {
+                        setAutoOverlay(null);
+                        setAutoMeasureNote('');
+                        setSmartVisionResult(null);
+                        setSmartVisionError('');
+                      }
+                    }}
                     maxPhotos={5}
                     allowSampleDemo={false}
                     label={t('reportComplaint.photosLabel')}
@@ -1067,7 +1092,24 @@ export const ReportComplaintPage = () => {
                           <select
                             id="calibration-marker-select"
                             value={formData.calibrationReferenceType}
-                            onChange={(e) => setFormData((prev) => ({ ...prev, calibrationReferenceType: e.target.value }))}
+                            onChange={(e) => {
+                              const nextMarker = e.target.value;
+                              setFormData((prev) => ({
+                                ...prev,
+                                calibrationReferenceType: nextMarker,
+                                ...(nextMarker === 'NONE'
+                                  ? {
+                                      customMarkerCm: '',
+                                      markerPixelSpan: '',
+                                      aiEstimatedLengthCm: '',
+                                      aiEstimatedWidthCm: ''
+                                    }
+                                  : {})
+                              }));
+                              if (nextMarker === 'NONE') {
+                                setAutoMeasureNote('');
+                              }
+                            }}
                             className="w-full px-3 py-2 bg-surface-container-lowest rounded-lg border border-outline-variant/40 text-xs text-on-surface"
                           >
                             {CALIBRATION_MARKERS.map((m) => (
@@ -1294,10 +1336,21 @@ export const ReportComplaintPage = () => {
                         setCurrentStep(1);
                       }}
                       onRemovePhoto={() => {
-                        setFormData((prev) => ({ ...prev, photos: prev.photos.slice(1) }));
+                        setFormData((prev) => ({
+                          ...prev,
+                          photos: prev.photos.slice(1),
+                          calibrationReferenceType: 'NONE',
+                          customMarkerCm: '',
+                          markerPixelSpan: '',
+                          defectLengthPx: '',
+                          defectWidthPx: '',
+                          aiEstimatedLengthCm: '',
+                          aiEstimatedWidthCm: ''
+                        }));
                         setSmartVisionResult(null);
                         setSmartVisionError('');
                         setAutoOverlay(null);
+                        setAutoMeasureNote('');
                       }}
                     />
                   )}

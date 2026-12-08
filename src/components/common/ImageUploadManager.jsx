@@ -30,6 +30,9 @@ export const ImageUploadManager = ({
   const [cameraStream, setCameraStream] = useState(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState('');
+  const [cameraDevices, setCameraDevices] = useState([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState('');
+  const [facingMode, setFacingMode] = useState('environment');
   const [validationError, setValidationError] = useState('');
 
   // Sample demonstration photos
@@ -205,6 +208,22 @@ export const ImageUploadManager = ({
       return;
     }
 
+    const videoTracks = typeof cameraStream.getVideoTracks === 'function' ? cameraStream.getVideoTracks() : [];
+    const activeTrack = videoTracks[0];
+    if (!activeTrack || activeTrack.readyState !== 'live') {
+      setCameraReady(false);
+      setCameraError('Camera track is not live. Please retry or choose an image file.');
+      return;
+    }
+
+    const handleTrackEnded = () => {
+      setCameraReady(false);
+      setCameraError('Camera stream disconnected. Please click Retry Camera or choose an image file.');
+    };
+    if (typeof activeTrack.addEventListener === 'function') {
+      activeTrack.addEventListener('ended', handleTrackEnded);
+    }
+
     videoEl.muted = true;
     videoEl.playsInline = true;
     videoEl.autoplay = true;
@@ -213,26 +232,64 @@ export const ImageUploadManager = ({
     }
 
     let cancelled = false;
-    videoEl
-      .play()
-      .then(() => {
-        if (!cancelled && videoEl.videoWidth > 0) {
-          setCameraReady(true);
-        }
-      })
-      .catch((err) => console.warn('Video auto-playback warning:', err));
+    if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+      setCameraReady(true);
+    }
+
+    const playResult = videoEl.play?.();
+    if (playResult && typeof playResult.then === 'function') {
+      playResult
+        .then(() => {
+          if (!cancelled && videoEl.videoWidth > 0) {
+            setCameraReady(true);
+          }
+        })
+        .catch((err) => {
+          if (!cancelled && err?.name !== 'AbortError') {
+            console.warn('Video auto-playback warning:', err);
+          }
+        });
+    }
 
     return () => {
       cancelled = true;
+      if (typeof activeTrack.removeEventListener === 'function') {
+        activeTrack.removeEventListener('ended', handleTrackEnded);
+      }
     };
   }, [cameraActive, cameraStream]);
 
+  const mapCameraError = (err) => {
+    const name = err?.name || '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      return 'Camera permission was denied. Allow camera access in your browser address bar, then click Retry Camera or choose an image file.';
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return 'No camera device was found on this device. Please choose an image file instead.';
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      return 'Camera is currently in use by another app or could not be read. Close other camera apps and click Retry Camera.';
+    }
+    if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
+      return 'Requested camera resolution or lens is not supported on this device. Click Retry Camera or choose an image file.';
+    }
+    return err?.message || 'Unable to open camera stream. Please use the image file selector.';
+  };
+
   // Start live webcam for desktop / browser
-  const handleStartWebcam = async () => {
+  const handleStartWebcam = async (overrideDeviceId = null, overrideFacingMode = null) => {
     setCameraError('');
     setCameraReady(false);
+    setCapturedPreview(null);
+
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      setCameraError('Live camera capture requires HTTPS or localhost. Please use file upload instead.');
+      setCameraActive(true);
+      return;
+    }
+
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError('Webcam access is not supported by your browser. Please use file selection instead.');
+      setCameraError('Live camera capture is not supported by your browser. Please choose an image file instead.');
       setCameraActive(true);
       return;
     }
@@ -244,35 +301,50 @@ export const ImageUploadManager = ({
       setCameraStream(null);
     }
 
-    // Open modal so user sees connecting / permission prompt state
     setCameraActive(true);
 
+    const targetDevice = overrideDeviceId !== null ? overrideDeviceId : selectedDeviceId;
+    const targetFacing = overrideFacingMode !== null ? overrideFacingMode : facingMode;
+    const primaryConstraints = targetDevice
+      ? { video: { deviceId: { exact: targetDevice }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }
+      : { video: { facingMode: { ideal: targetFacing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
+
+    let acquiredStream = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false
-      });
-      cameraStreamRef.current = stream;
-      setCameraStream(stream);
+      acquiredStream = await navigator.mediaDevices.getUserMedia(primaryConstraints);
     } catch (err) {
-      console.warn('Initial camera stream attempt failed, retrying with generic video constraints:', err);
-      try {
-        const fallbackStream = await navigator.mediaDevices.getUserMedia({
-          video: true,
-          audio: false
-        });
-        cameraStreamRef.current = fallbackStream;
-        setCameraStream(fallbackStream);
-      } catch (err2) {
-        console.error('All camera attempts failed:', err2);
+      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError' || err?.name === 'NotFoundError') {
         setCameraReady(false);
-        if (err2.name === 'NotAllowedError' || err2.name === 'PermissionDeniedError') {
-          setCameraError('Camera permission was denied in your browser. Please allow camera access and click Retry, or choose an image file.');
-        } else if (err2.name === 'NotFoundError' || err2.name === 'DevicesNotFoundError') {
-          setCameraError('No camera device detected on your hardware.');
-        } else {
-          setCameraError(err2.message || 'Unable to open camera stream. Please use the image file selector.');
-        }
+        setCameraError(mapCameraError(err));
+        return;
+      }
+      try {
+        acquiredStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      } catch (err2) {
+        setCameraReady(false);
+        setCameraError(mapCameraError(err2));
+        return;
+      }
+    }
+
+    const tracks = typeof acquiredStream.getVideoTracks === 'function' ? acquiredStream.getVideoTracks() : [];
+    if (!tracks.length || tracks[0].readyState !== 'live') {
+      acquiredStream.getTracks?.().forEach((t) => t.stop());
+      setCameraReady(false);
+      setCameraError('Camera opened without a live video track. Please retry or choose an image file.');
+      return;
+    }
+
+    cameraStreamRef.current = acquiredStream;
+    setCameraStream(acquiredStream);
+
+    if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+      try {
+        const allDevices = await navigator.mediaDevices.enumerateDevices();
+        const videoInputs = allDevices.filter((d) => d.kind === 'videoinput');
+        setCameraDevices(videoInputs);
+      } catch {
+        // Non-fatal: device enumeration is optional
       }
     }
   };
@@ -280,8 +352,10 @@ export const ImageUploadManager = ({
   // Capture real snapshot from active webcam stream
   const handleCaptureSnapshot = () => {
     const video = videoRef.current;
-    if (!video || !cameraStreamRef.current || !cameraReady || video.videoWidth <= 0 || cameraError) {
-      setCameraError('Camera feed is not active yet. Please allow camera access or retry before capturing.');
+    const activeStream = cameraStreamRef.current;
+    const liveTrack = activeStream?.getVideoTracks?.()[0];
+    if (!video || !activeStream || !liveTrack || liveTrack.readyState !== 'live' || !cameraReady || video.videoWidth <= 0 || cameraError) {
+      setCameraError('Camera feed is not ready yet. Wait for live video preview or choose an image file.');
       return;
     }
 
@@ -689,13 +763,48 @@ export const ImageUploadManager = ({
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={stopCameraStream}
-                className="p-1 rounded-lg hover:bg-surface-container text-tertiary hover:text-on-surface"
-              >
-                <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                {cameraDevices.length > 1 && (
+                  <select
+                    aria-label="Select camera device"
+                    value={selectedDeviceId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setSelectedDeviceId(nextId);
+                      handleStartWebcam(nextId, facingMode);
+                    }}
+                    className="text-xs px-2 py-1 rounded-lg border border-outline-variant bg-surface-container text-on-surface max-w-[140px]"
+                  >
+                    {cameraDevices.map((d, idx) => (
+                      <option key={d.deviceId || idx} value={d.deviceId}>
+                        {d.label || `Camera ${idx + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {!selectedDeviceId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextFacing = facingMode === 'environment' ? 'user' : 'environment';
+                      setFacingMode(nextFacing);
+                      handleStartWebcam('', nextFacing);
+                    }}
+                    className="px-2 py-1 rounded-lg border border-outline-variant text-[11px] font-medium text-on-surface hover:bg-surface-container"
+                    title="Switch front/rear camera"
+                  >
+                    {facingMode === 'environment' ? 'Rear' : 'Front'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={stopCameraStream}
+                  aria-label="Close camera modal"
+                  className="p-1 rounded-lg hover:bg-surface-container text-tertiary hover:text-on-surface"
+                >
+                  <span className="material-symbols-outlined text-[20px]">close</span>
+                </button>
+              </div>
             </div>
 
             <div className="p-4 bg-black flex items-center justify-center min-h-[300px] relative">
@@ -706,7 +815,7 @@ export const ImageUploadManager = ({
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={handleStartWebcam}
+                      onClick={() => handleStartWebcam()}
                       className="px-3.5 py-1.5 bg-primary-container hover:bg-primary text-white rounded-lg text-xs font-semibold flex items-center gap-1.5"
                     >
                       <span className="material-symbols-outlined text-[15px]">refresh</span>

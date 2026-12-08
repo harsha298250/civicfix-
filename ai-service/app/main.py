@@ -7,7 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from .config import AI_SERVICE_SECRET, INFERENCE_TIMEOUT_SECONDS, MAX_CONCURRENT_INFERENCE
 from .image_processing import ImageValidationError
 from .inference import run_analysis
-from .model_loader import get_model, get_model_info, is_model_ready
+from .model_loader import get_model, get_model_info, get_pothole_model, is_model_ready
 from .schemas import AnalyzeResponse
 
 
@@ -15,6 +15,7 @@ from .schemas import AnalyzeResponse
 async def lifespan(_app: FastAPI):
     if is_model_ready():
         await run_in_threadpool(get_model)
+        await run_in_threadpool(get_pothole_model)
     yield
 
 

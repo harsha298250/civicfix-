@@ -198,6 +198,7 @@ public class SmartVisionAnalysisResponse {
 
     public static class FusionResult {
         private String agreementStatus = "PARTIAL_LOCAL_ONLY";
+        private String resultState = "UNCERTAIN"; // ISSUE_DETECTED, NO_SUPPORTED_ISSUE_DETECTED, UNCERTAIN, IMAGE_QUALITY_INSUFFICIENT, AI_SERVICE_UNAVAILABLE
         private String suggestedCategory;
         private String suggestedDescription;
         private String measurementAvailability = "Not measurable";
@@ -208,6 +209,8 @@ public class SmartVisionAnalysisResponse {
 
         public String getAgreementStatus() { return agreementStatus; }
         public void setAgreementStatus(String agreementStatus) { this.agreementStatus = agreementStatus; }
+        public String getResultState() { return resultState; }
+        public void setResultState(String resultState) { this.resultState = resultState; }
         public String getSuggestedCategory() { return suggestedCategory; }
         public void setSuggestedCategory(String suggestedCategory) { this.suggestedCategory = suggestedCategory; }
         public String getSuggestedDescription() { return suggestedDescription; }

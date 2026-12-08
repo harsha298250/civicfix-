@@ -173,6 +173,33 @@ const SmartVisionPanel = ({
           className="p-3.5 rounded-xl bg-surface-container-lowest border border-outline-variant/40 space-y-3"
           data-testid="smart-vision-results"
         >
+          {/* Honest Top-Level Status Badge */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              data-testid="smart-vision-status-label"
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                fusion?.agreementStatus === 'AI_UNAVAILABLE'
+                  ? 'bg-red-50 text-red-700 border border-red-200'
+                  : isUnsuitable
+                    ? 'bg-amber-50 text-amber-800 border border-amber-300'
+                    : isDisagreement || local?.status === 'LOW_CONFIDENCE_ONLY'
+                      ? 'bg-amber-50 text-amber-800 border border-amber-300'
+                      : isNoIssue
+                        ? 'bg-surface-container text-on-surface-variant border border-outline-variant/40'
+                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+              }`}
+            >
+              {fusion?.resultState === 'AI_SERVICE_UNAVAILABLE' || fusion?.agreementStatus === 'AI_UNAVAILABLE'
+                ? 'AI service unavailable.'
+                : fusion?.resultState === 'IMAGE_QUALITY_INSUFFICIENT' || isUnsuitable
+                  ? 'Image quality insufficient.'
+                  : fusion?.resultState === 'UNCERTAIN' || isDisagreement || local?.status === 'LOW_CONFIDENCE_ONLY'
+                    ? 'Unable to determine reliably.'
+                    : fusion?.resultState === 'NO_SUPPORTED_ISSUE_DETECTED' || isNoIssue
+                      ? 'No supported issue detected.'
+                      : 'Issue detected.'}
+            </span>
+          </div>
           {/* Quality Warnings */}
           {qualityWarnings.length > 0 && (
             <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300/60 text-xs text-amber-900 dark:text-amber-200 space-y-1">
@@ -228,8 +255,23 @@ const SmartVisionPanel = ({
                     : `Local YOLO11n: ${local?.status || 'UNAVAILABLE'}`}
                 {external?.status === 'COMPLETED'
                   ? ` • Gemini: ${external.possibleCivicIssue}`
-                  : ` • Gemini: ${external?.status || 'NOT_REQUESTED'}`}
+                  : external?.status === 'DISABLED_ON_SERVER'
+                    ? ' • Gemini: Disabled on server'
+                    : external?.status === 'MISSING_CREDENTIALS'
+                      ? ' • Gemini: Credentials not configured'
+                      : external?.status === 'API_ERROR'
+                        ? ' • Gemini: Provider API error'
+                        : external?.status === 'TIMEOUT'
+                          ? ' • Gemini: Request timed out'
+                          : external?.status === 'INVALID_RESPONSE'
+                            ? ' • Gemini: Invalid response'
+                            : ` • Gemini: ${external?.status || 'NOT_REQUESTED'}`}
               </span>
+              {external?.errorMessage && external?.status !== 'NOT_REQUESTED_NO_CONSENT' && (
+                <span className="block text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
+                  {external.errorMessage}
+                </span>
+              )}
             </div>
 
             <div className="p-2.5 rounded-lg bg-surface-container/60">

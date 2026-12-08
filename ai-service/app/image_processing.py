@@ -1,7 +1,9 @@
 import base64
 import io
 from typing import List, Tuple
-from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageStat
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageOps, ImageStat
 from .config import ALLOWED_FORMATS, MAX_IMAGE_BYTES
 
 MIN_IMAGE_WIDTH = 120
@@ -38,18 +40,17 @@ def validate_and_sanitize_image(raw_bytes: bytes) -> Tuple[Image.Image, int, int
 
 def assess_image_quality(image: Image.Image) -> Tuple[str, List[str]]:
     """
-    Deterministic quality assessment using luminance and edge-response variance.
-    Flags dark, overexposed, or blurry photos without blocking submission.
+    Deterministic quality assessment using luminance and OpenCV Laplacian variance.
+    Flags dark, overexposed, or genuinely blurry photos without rejecting sharp dark defects.
     """
     gray = image.convert("L")
     luma_stat = ImageStat.Stat(gray)
     mean_luma = float(luma_stat.mean[0])
 
-    # Downscale to max 320px edge for consistent sharpness check
+    # Downscale to max 320px edge for resolution-consistent Laplacian variance
     probe = gray.copy()
     probe.thumbnail((320, 320))
-    edges = probe.filter(ImageFilter.FIND_EDGES)
-    edge_stddev = float(ImageStat.Stat(edges).stddev[0])
+    lap_var = float(cv2.Laplacian(np.asarray(probe, dtype=np.uint8), cv2.CV_64F).var())
 
     warnings: List[str] = []
     if mean_luma < 38.0:
@@ -57,8 +58,8 @@ def assess_image_quality(image: Image.Image) -> Tuple[str, List[str]]:
     elif mean_luma > 238.0:
         warnings.append("Image appears overexposed; glare may hide surface details.")
 
-    if edge_stddev < 7.5:
-        warnings.append("Image appears blurry or low-contrast; hold the camera steady and focus on the defect.")
+    if lap_var < 35.0:
+        warnings.append("Image appears blurry or out of focus; hold the camera steady and focus on the defect.")
 
     if len(warnings) >= 2:
         return "POOR", warnings

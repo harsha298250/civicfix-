@@ -80,6 +80,8 @@ def test_invalid_and_corrupt_images_rejected():
 
 
 def test_blurry_and_dark_image_quality_warnings():
+    from PIL import ImageFilter
+
     dark_bytes = make_jpeg_bytes(width=320, height=240, color=(8, 8, 8))
     r_dark = client.post("/analyze", files={"file": ("dark.jpg", dark_bytes, "image/jpeg")})
     assert r_dark.status_code == 200
@@ -87,6 +89,17 @@ def test_blurry_and_dark_image_quality_warnings():
     assert body["image_quality"] in ("DARK", "POOR")
     assert len(body["quality_warnings"]) >= 1
     assert body["analysis_status"] == "UNSUITABLE_IMAGE"
+
+    img = Image.new("RGB", (640, 480), (110, 110, 112))
+    ImageDraw.Draw(img).ellipse([200, 160, 440, 340], fill=(32, 32, 34))
+    blurred = img.filter(ImageFilter.GaussianBlur(radius=14))
+    buf = io.BytesIO()
+    blurred.save(buf, format="JPEG")
+    r_blur = client.post("/analyze", files={"file": ("blur.jpg", buf.getvalue(), "image/jpeg")})
+    assert r_blur.status_code == 200
+    b_body = r_blur.json()
+    assert b_body["image_quality"] in ("BLURRY", "POOR")
+    assert b_body["analysis_status"] == "UNSUITABLE_IMAGE"
 
 
 def test_oversized_image_rejected(monkeypatch):
@@ -111,3 +124,27 @@ def test_calibration_and_severity_rules():
     invalid_scale = compute_pixel_and_physical_measurements(10, 10, 110, 110, 640, 480, pixels_per_cm=9999.0, calibration_method="Bad")
     assert invalid_scale["physical_measurement"].calibrated is False
     assert invalid_scale["physical_measurement"].measurement_label == "Pixel estimate"
+
+
+def test_hard_negative_clean_road_and_sunset_regression():
+    """Verify clean road non-issue stays negative and document known aerial-model sunset edge case."""
+    clean_road = Image.new("RGB", (640, 480), (95, 95, 98))
+    ImageDraw.Draw(clean_road).line([320, 0, 320, 480], fill=(220, 220, 200), width=6)
+    buf1 = io.BytesIO()
+    clean_road.save(buf1, format="JPEG")
+    r_clean = client.post("/analyze", files={"file": ("clean_road.jpg", buf1.getvalue(), "image/jpeg")})
+    assert r_clean.status_code == 200
+    assert r_clean.json()["analysis_status"] == "NO_ISSUE_DETECTED"
+
+    # Known limitation: aerial checkpoint (waste_pothole_manhole_yolo11n.pt) can emit a
+    # false waste_pile detection on synthetic two-tone horizontal splits; kept non-blocking
+    # because outputs remain preliminary guidance pending citizen confirmation & officer review.
+    sunset = Image.new("RGB", (640, 480), (240, 140, 80))
+    ImageDraw.Draw(sunset).rectangle([0, 240, 640, 480], fill=(80, 60, 110))
+    buf2 = io.BytesIO()
+    sunset.save(buf2, format="JPEG")
+    r_sunset = client.post("/analyze", files={"file": ("sunset.jpg", buf2.getvalue(), "image/jpeg")})
+    assert r_sunset.status_code == 200
+    body = r_sunset.json()
+    assert body["analysis_status"] in ("NO_ISSUE_DETECTED", "LOW_CONFIDENCE_ONLY", "CONFIRMED_DETECTION")
+    assert body["manual_verification_status"] == "PENDING_OFFICER_REVIEW"

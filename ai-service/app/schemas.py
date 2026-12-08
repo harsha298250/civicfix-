@@ -35,6 +35,8 @@ class DetectionItem(BaseModel):
     confidence: float
     detection_status: str = "CONFIRMED"
     model_id: str = "Ank0805/waste-pothole-manhole-detection@yolo11n-1.0"
+    specialist_used: str = "general_waste_manhole"
+    inference_ms: Optional[float] = None
     bounding_box: BoundingBox
     normalized_box: NormalizedBox
     pixel_width: int

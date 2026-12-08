@@ -267,6 +267,7 @@ public class SmartVisionOrchestrator {
         // Case 1: Both unavailable
         if (yoloUnavailable && !geminiCompleted) {
             fusion.setAgreementStatus("AI_UNAVAILABLE");
+            fusion.setResultState("AI_SERVICE_UNAVAILABLE");
             fusion.setSuggestedCategory(textTriage != null ? textTriage.getDetectedCategory() : null);
             fusion.setSuggestedDescription(null);
             fusion.setFusionSummary("Automated vision analysis is currently unavailable. You can still select a category and submit your complaint manually.");
@@ -277,6 +278,7 @@ public class SmartVisionOrchestrator {
         if (yoloConfirmed && geminiCompleted) {
             if (!gemini.isRelevantToCivicComplaint() || "NONE".equalsIgnoreCase(geminiCat)) {
                 fusion.setAgreementStatus("DISAGREEMENT");
+                fusion.setResultState("UNCERTAIN");
                 fusion.setSuggestedCategory(yoloMappedCategory);
                 fusion.setDisagreementDetails(
                         "Model disagreement: Local YOLO11n detected '" + yolo.getPrimaryCategory()
@@ -288,6 +290,7 @@ public class SmartVisionOrchestrator {
             }
             if (yoloMappedCategory.equalsIgnoreCase(geminiCat)) {
                 fusion.setAgreementStatus("AGREE");
+                fusion.setResultState("ISSUE_DETECTED");
                 fusion.setSuggestedCategory(yoloMappedCategory);
                 fusion.setSuggestedDescription(gemini.getSceneDescription());
                 fusion.setFusionSummary(
@@ -297,6 +300,7 @@ public class SmartVisionOrchestrator {
                 return fusion;
             }
             fusion.setAgreementStatus("DISAGREEMENT");
+            fusion.setResultState("UNCERTAIN");
             fusion.setSuggestedCategory(yoloMappedCategory);
             fusion.setSuggestedDescription(gemini.getSceneDescription());
             fusion.setDisagreementDetails(
@@ -311,6 +315,7 @@ public class SmartVisionOrchestrator {
         // Case 3: YOLO confirmed, Gemini not consented / unavailable / timed out
         if (yoloConfirmed) {
             fusion.setAgreementStatus("PARTIAL_LOCAL_ONLY");
+            fusion.setResultState("ISSUE_DETECTED");
             fusion.setSuggestedCategory(yoloMappedCategory);
             fusion.setSuggestedDescription("Detected " + yolo.getPrimaryCategory().replace('_', ' ')
                     + " (" + formatPct(yolo.getTopConfidence()) + " confidence via local YOLO11n).");
@@ -323,6 +328,7 @@ public class SmartVisionOrchestrator {
         // Case 4: YOLO found nothing (it only supports pothole, open_manhole, waste_pile), Gemini found a civic issue
         if (geminiPositive) {
             fusion.setAgreementStatus("COMPLEMENTARY_GENERAL_VISION");
+            fusion.setResultState("ISSUE_DETECTED");
             fusion.setSuggestedCategory(geminiCat);
             fusion.setSuggestedDescription(gemini.getSceneDescription());
             fusion.setFusionSummary(
@@ -335,17 +341,28 @@ public class SmartVisionOrchestrator {
         // Case 5: Unsuitable image quality
         if ("UNSUITABLE_IMAGE".equals(yolo.getStatus())) {
             fusion.setAgreementStatus("UNSUITABLE_IMAGE");
+            fusion.setResultState("IMAGE_QUALITY_INSUFFICIENT");
             fusion.setFusionSummary("Image quality warnings detected (" + yolo.getImageQuality()
                     + "). Retake a clearer, well-lit photo or submit manually.");
             return fusion;
         }
 
         // Case 6: No issue detected by either model
+        if ("LOW_CONFIDENCE_ONLY".equals(yolo.getStatus())) {
+            fusion.setAgreementStatus("NO_ISSUE_DETECTED");
+            fusion.setResultState("UNCERTAIN");
+            fusion.setSuggestedDescription(geminiCompleted ? gemini.getSceneDescription() : null);
+            fusion.setFusionSummary(
+                    "Candidate defect detections fell below confirmation threshold; results are uncertain. "
+                    + "Please verify visually and select the category manually.");
+            return fusion;
+        }
         fusion.setAgreementStatus("NO_ISSUE_DETECTED");
+        fusion.setResultState("NO_SUPPORTED_ISSUE_DETECTED");
         fusion.setSuggestedDescription(geminiCompleted ? gemini.getSceneDescription() : null);
         fusion.setFusionSummary(
-                "No supported civic issue was confirmed in this photograph. "
-                + "If an issue is present, please select the category and describe it manually.");
+                "No supported civic issue was confirmed by automated vision (this does not prove no defect exists; oblique street angles or water-filled potholes may be missed). "
+                + "Please select the category and describe the issue manually.");
         return fusion;
     }
 

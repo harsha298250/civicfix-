@@ -189,4 +189,58 @@ class SmartVisionOrchestratorTest {
         assertEquals("AI_UNAVAILABLE", res.getFusion().getAgreementStatus());
         assertTrue(res.getFusion().isSubmissionAllowed());
     }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void geminiStatusDistinguishesDisabledMissingCredentialsAndApiError() throws Exception {
+        HttpClient mockHttp = Mockito.mock(HttpClient.class);
+        HttpResponse<String> yoloResp = Mockito.mock(HttpResponse.class);
+        when(yoloResp.statusCode()).thenReturn(200);
+        when(yoloResp.body()).thenReturn("""
+                {
+                  "analysis_status": "CONFIRMED_DETECTION",
+                  "detection_count": 1,
+                  "primary_category": "pothole",
+                  "top_confidence": 0.9,
+                  "detections": [],
+                  "low_confidence_detections": []
+                }
+                """);
+        HttpResponse<String> geminiErrResp = Mockito.mock(HttpResponse.class);
+        when(geminiErrResp.statusCode()).thenReturn(404);
+        when(mockHttp.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(yoloResp)
+                .thenReturn(yoloResp)
+                .thenReturn(yoloResp)
+                .thenReturn(geminiErrResp);
+
+        // 1. Disabled on server
+        VisionTriageProperties p1 = new VisionTriageProperties();
+        p1.setEnabled(false);
+        p1.setLocalServiceUrl("http://localhost:8001");
+        SmartVisionOrchestrator o1 = new SmartVisionOrchestrator(p1, new GeminiGeneralVisionService(p1, new ImagePrivacyPreprocessor(), mockHttp), new DeterministicTriageEngine(), mockHttp);
+        SmartVisionAnalysisResponse r1 = o1.analyze(createValidJpeg(), "image/jpeg", true, "", "", null, null);
+        assertEquals("DISABLED_ON_SERVER", r1.getExternalVisionAnalysis().getStatus());
+        assertEquals("CONFIRMED_DETECTION", r1.getLocalAiAnalysis().getStatus());
+
+        // 2. Missing credentials
+        VisionTriageProperties p2 = new VisionTriageProperties();
+        p2.setEnabled(true);
+        p2.setGoogleApiKey("");
+        p2.setLocalServiceUrl("http://localhost:8001");
+        SmartVisionOrchestrator o2 = new SmartVisionOrchestrator(p2, new GeminiGeneralVisionService(p2, new ImagePrivacyPreprocessor(), mockHttp), new DeterministicTriageEngine(), mockHttp);
+        SmartVisionAnalysisResponse r2 = o2.analyze(createValidJpeg(), "image/jpeg", true, "", "", null, null);
+        assertEquals("MISSING_CREDENTIALS", r2.getExternalVisionAnalysis().getStatus());
+        assertEquals("CONFIRMED_DETECTION", r2.getLocalAiAnalysis().getStatus());
+
+        // 3. Upstream API error (e.g. HTTP 404)
+        VisionTriageProperties p3 = new VisionTriageProperties();
+        p3.setEnabled(true);
+        p3.setGoogleApiKey("dummy-key");
+        p3.setLocalServiceUrl("http://localhost:8001");
+        SmartVisionOrchestrator o3 = new SmartVisionOrchestrator(p3, new GeminiGeneralVisionService(p3, new ImagePrivacyPreprocessor(), mockHttp), new DeterministicTriageEngine(), mockHttp);
+        SmartVisionAnalysisResponse r3 = o3.analyze(createValidJpeg(), "image/jpeg", true, "", "", null, null);
+        assertEquals("API_ERROR", r3.getExternalVisionAnalysis().getStatus());
+        assertEquals("CONFIRMED_DETECTION", r3.getLocalAiAnalysis().getStatus());
+    }
 }
