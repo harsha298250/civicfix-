@@ -42,10 +42,10 @@ export const CitizenLayout = () => {
 
       {/* Top Citizen Header Bar */}
       <header className="sticky top-0 z-40 bg-surface-container-lowest/95 backdrop-blur-xl shadow-sm border-b border-outline-variant/30">
-        <div className="h-16 w-full max-w-7xl mx-auto px-2.5 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-3 min-w-0">
+        <div className="h-16 w-full max-w-screen-2xl mx-auto px-2.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
           {/* Logo & Grid Status */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink">
-            <Link to="/citizen/dashboard" className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <Link to="/citizen/dashboard" className="flex items-center gap-2.5 shrink-0">
               <div className="relative flex items-center justify-center w-8 h-8 rounded-lg bg-primary-container text-on-primary shadow-sm">
                 <span className="material-symbols-outlined text-[20px]">location_on</span>
                 <span className="material-symbols-outlined absolute -bottom-1 -right-1 text-[12px] bg-secondary text-white rounded-full p-0.5">
@@ -62,7 +62,7 @@ export const CitizenLayout = () => {
               </div>
             </Link>
 
-            <div className="hidden 2xl:flex items-center gap-2 bg-surface-container-low py-1 px-3 rounded-full text-xs text-tertiary shrink-0">
+            <div className="hidden min-[1560px]:flex items-center gap-2 bg-surface-container-low py-1 px-3 rounded-full text-xs text-tertiary shrink-0 whitespace-nowrap">
               <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
               <span>Municipal Grid: Online</span>
               <span>•</span>
@@ -71,18 +71,17 @@ export const CitizenLayout = () => {
           </div>
 
           {/* Center Navigation Links */}
-          <nav className="hidden xl:flex items-center gap-1 bg-surface-container-low/70 p-1 rounded-xl shrink min-w-0" aria-label="Citizen primary navigation">
+          <nav className="hidden xl:flex items-center gap-1 bg-surface-container-low/70 p-1 rounded-xl shrink-0" aria-label="Citizen primary navigation">
             {navLinks.map((item) => {
               const isActive = location.pathname === item.path;
               return (
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`px-2.5 py-1.5 rounded-lg text-label-md transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                    isActive
-                      ? 'bg-primary-container text-white font-semibold shadow-sm'
-                      : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
-                  }`}
+                  className={`px-2.5 py-1.5 rounded-lg text-label-md transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${isActive
+                    ? 'bg-primary-container text-white font-semibold shadow-sm'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+                    }`}
                 >
                   <span className="material-symbols-outlined text-[17px] shrink-0">{item.icon}</span>
                   <span className="whitespace-nowrap">{item.label}</span>
@@ -147,8 +146,8 @@ export const CitizenLayout = () => {
                     currentUser?.avatar || (currentUser?.name ? currentUser.name.slice(0, 2).toUpperCase() : 'AM')
                   )}
                 </div>
-                <div className="hidden sm:flex flex-col text-left">
-                  <span className="font-label-md text-xs text-on-surface leading-tight font-semibold">
+                <div className="hidden sm:flex flex-col text-left min-w-0">
+                  <span className="font-label-md text-xs text-on-surface leading-tight font-semibold max-w-[115px] truncate">
                     {currentUser?.name || 'Resident'}
                   </span>
                   <span className="text-[10px] text-tertiary leading-tight">Resident</span>
@@ -224,11 +223,10 @@ export const CitizenLayout = () => {
                   key={item.path}
                   to={item.path}
                   onClick={() => setMobileMenuOpen(false)}
-                  className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors ${
-                    isActive
-                      ? 'bg-primary-container text-white font-semibold'
-                      : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
-                  }`}
+                  className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors ${isActive
+                    ? 'bg-primary-container text-white font-semibold'
+                    : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
+                    }`}
                 >
                   <span className="flex items-center gap-2">
                     <span className="material-symbols-outlined text-[18px]">{item.icon}</span>
